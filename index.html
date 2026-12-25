@@ -1,0 +1,1929 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>オレンジロケッツ｜つくば市内 透析施設マッチング</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              teal: '#0F4C5C',
+              tealDark: '#0B3944',
+              tealLight: '#0D9488',
+              orange: '#EA580C',
+              orangeLight: '#F97316',
+              orangeSoft: '#FFF7ED',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* =========================================================
+       文字サイズ 3段階（大きめ 18px / 特大 21px / 最大 24px）
+    ========================================================== */
+    :root {
+      --base-font-size: 18px;
+      --header-height: 64px;
+    }
+    html {
+      font-size: var(--base-font-size);
+      font-family: "Noto Sans JP", system-ui, -apple-system, sans-serif;
+      transition: font-size 0.15s ease;
+    }
+    html.font-lg { --base-font-size: 18px; }
+    html.font-xl { --base-font-size: 21px; }
+    html.font-2xl { --base-font-size: 24px; }
+
+    body {
+      background-color: #E2ECE9;
+      color: #0F172A;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+      line-height: 1.5;
+    }
+    body.map-mode {
+      overflow: hidden;
+    }
+
+    /* フロストガラスUI */
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    /* スクロールバー装飾 */
+    .nice-scroll::-webkit-scrollbar { width: 7px; height: 7px; }
+    .nice-scroll::-webkit-scrollbar-track { background: #F1F5F9; border-radius: 9999px; }
+    .nice-scroll::-webkit-scrollbar-thumb { background: #94A3B8; border-radius: 9999px; }
+    .nice-scroll::-webkit-scrollbar-thumb:hover { background: #64748B; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* マップカーソル */
+    #map-canvas-wrap {
+      cursor: grab;
+      touch-action: none;
+    }
+    #map-canvas-wrap.is-dragging { cursor: grabbing; }
+
+    /* 病院ピンアニメーション */
+    @keyframes pulseRing {
+      0% { transform: scale(0.92); opacity: 0.95; }
+      100% { transform: scale(1.95); opacity: 0; }
+    }
+    .pin-pulse {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 1.5s ease-out infinite;
+    }
+    .hospital-pin {
+      cursor: pointer;
+      transition: opacity 0.18s ease;
+    }
+    .hospital-pin.is-dimmed { opacity: 0.25; }
+    .hospital-pin.is-dimmed:hover { opacity: 0.9; }
+    .tx-station-node { cursor: pointer; }
+    .tx-station-node:hover circle { stroke: #EA580C; }
+
+    /* SVG白縁取りテキスト */
+    .svg-label-halo {
+      paint-order: stroke;
+      stroke: #FFFFFF;
+      stroke-width: 5px;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+    }
+    .svg-label-halo-sm {
+      paint-order: stroke;
+      stroke: #FFFFFF;
+      stroke-width: 4px;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+    }
+
+    @keyframes modalIn {
+      from { opacity: 0; transform: scale(0.97) translateY(8px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .modal-enter { animation: modalIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-enter { animation: toastIn 0.22s ease-out forwards; }
+
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 3px solid #EA580C;
+      outline-offset: 2px;
+    }
+
+    /* 2ペインスプリット高さ */
+    #view-map {
+      height: calc(100vh - var(--header-height));
+      min-height: 540px;
+    }
+    @media (max-width: 1023px) {
+      body.map-mode { overflow: auto; }
+      #view-map {
+        height: auto;
+        min-height: calc(100vh - var(--header-height));
+      }
+      #left-map-pane {
+        height: 62vh;
+        min-height: 440px;
+      }
+    }
+  </style>
+</head>
+<body class="antialiased map-mode">
+
+  <!-- =========================================================
+       ヘッダー（コンパクト約64px・オレンジロケッツ公式ブランド）
+  ========================================================== -->
+  <header id="app-header" class="min-h-[64px] bg-white/95 backdrop-blur-md border-b-2 border-slate-200 sticky top-0 z-40 shadow-sm flex items-center py-1">
+    <div class="w-full px-3 sm:px-4 flex flex-wrap items-center justify-between gap-2">
+      <!-- 左：ロゴ＆アプリ名 -->
+      <div class="flex items-center gap-2 shrink-0 cursor-pointer" onclick="switchTab('map')">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0B3944] via-[#0F4C5C] to-[#0D9488] flex items-center justify-center shadow-sm shrink-0">
+          <!-- オレンジロケッツ ロケットSVGロゴ -->
+          <svg class="w-6 h-6" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M16 3.5C16 3.5 22.8 9 22.8 17.5C22.8 21 21.2 23.5 21.2 23.5H10.8C10.8 23.5 9.2 21 9.2 17.5C9.2 9 16 3.5 16 3.5Z" fill="#FFFFFF"/>
+            <path d="M16 3.5C16 3.5 19.7 6.7 21.4 10.8H10.6C12.3 6.7 16 3.5 16 3.5Z" fill="#F97316"/>
+            <circle cx="16" cy="15.5" r="2.6" fill="#0F4C5C" stroke="#E2E8F0" stroke-width="1"/>
+            <path d="M9.2 18.2L6.2 22.6L10.3 22.6" fill="#EA580C"/>
+            <path d="M22.8 18.2L25.8 22.6L21.7 22.6" fill="#EA580C"/>
+            <path d="M13.5 23.5L16 28.8L18.5 23.5H13.5Z" fill="#FB923C"/>
+          </svg>
+        </div>
+        <div class="leading-tight">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[1.05rem] sm:text-[1.18rem] font-extrabold text-[#0F4C5C] tracking-tight">オレンジ<span class="text-[#EA580C]">ロケッツ</span></span>
+          </div>
+          <p class="hidden sm:block text-[0.68rem] font-bold text-slate-600">
+            つくば市内 透析施設マッチング
+          </p>
+        </div>
+      </div>
+
+      <!-- 中央：ナビゲーションタブ -->
+      <nav class="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5" aria-label="メインナビゲーション">
+        <button type="button" onclick="switchTab('map')" id="tab-btn-map"
+          class="tab-btn shrink-0 min-h-[42px] px-3 rounded-xl text-[0.82rem] font-bold transition flex items-center gap-1.5">
+          <span>地図・検索</span>
+        </button>
+        <button type="button" onclick="switchTab('compare')" id="tab-btn-compare"
+          class="tab-btn shrink-0 min-h-[42px] px-3 rounded-xl text-[0.82rem] font-bold transition flex items-center gap-1.5">
+          <span>比較<span class="hidden md:inline">・お気に入り</span></span>
+          <span id="badge-compare-nav" class="px-1.5 py-0.5 rounded-full bg-[#FFEDD5] text-[#9A3412] text-[0.7rem] font-extrabold">0</span>
+        </button>
+        <button type="button" onclick="switchTab('prep')" id="tab-btn-prep"
+          class="tab-btn shrink-0 min-h-[42px] px-3 rounded-xl text-[0.82rem] font-bold transition flex items-center gap-1.5">
+          <span>持ち物<span class="hidden md:inline">・受診準備</span></span>
+          <span id="badge-inq-nav" class="hidden md:inline-block px-1.5 py-0.5 rounded-full bg-teal-100 text-[#0F4C5C] text-[0.7rem] font-extrabold">0</span>
+        </button>
+        <button type="button" onclick="switchTab('admin')" id="tab-btn-admin"
+          class="tab-btn shrink-0 min-h-[42px] px-3 rounded-xl text-[0.82rem] font-bold transition flex items-center gap-1.5">
+          <span>医療機関管理</span>
+        </button>
+      </nav>
+
+      <!-- 右：文字サイズ切替 + 運営・データ + 項目パネル開閉 -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div class="inline-flex items-center rounded-xl border-2 border-slate-300 bg-slate-100 p-0.5 text-[0.72rem] font-bold" role="group" aria-label="文字サイズ切替">
+          <button type="button" id="font-btn-lg" onclick="setFontSize('lg')" class="min-h-[36px] px-2 rounded-lg transition bg-[#0F4C5C] text-white">大きめ</button>
+          <button type="button" id="font-btn-xl" onclick="setFontSize('xl')" class="min-h-[36px] px-2 rounded-lg transition text-slate-700 hover:bg-slate-200">特大</button>
+          <button type="button" id="font-btn-2xl" onclick="setFontSize('2xl')" class="min-h-[36px] px-2 rounded-lg transition text-slate-700 hover:bg-slate-200">最大</button>
+        </div>
+        <button type="button" onclick="openInfoModal()"
+          class="min-h-[40px] px-2.5 rounded-xl border-2 border-[#FDBA74] bg-[#FFF7ED] hover:bg-[#FFEDD5] text-[#9A3412] text-[0.75rem] font-bold transition">
+          運営・データ
+        </button>
+        <button type="button" onclick="toggleRightPane()" id="btn-toggle-right-pane"
+          class="hidden lg:inline-flex items-center min-h-[40px] px-2.5 rounded-xl border-2 border-[#0F4C5C] bg-[#0F4C5C] text-white hover:bg-[#0D9488] text-[0.75rem] font-bold transition">
+          項目パネル
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       タブ1：地図・施設検索（左＝地図 / 右＝項目パネル の2ペイン）
+  ========================================================== -->
+  <section id="view-map" class="tab-view flex flex-col lg:flex-row w-full overflow-hidden bg-[#E2ECE9]">
+
+    <!-- モバイル用 地図/項目 切替バー（< lg のみ表示） -->
+    <div class="lg:hidden sticky top-[64px] z-30 bg-white border-b-2 border-slate-200 px-3 py-2 flex gap-2 shrink-0">
+      <button type="button" id="mobile-pane-btn-map" onclick="setMobilePane('map')"
+        class="flex-1 min-h-[44px] rounded-xl text-[0.85rem] font-bold bg-[#0F4C5C] text-white transition">
+        地図を見る
+      </button>
+      <button type="button" id="mobile-pane-btn-items" onclick="setMobilePane('items')"
+        class="flex-1 min-h-[44px] rounded-xl text-[0.85rem] font-bold bg-slate-100 text-slate-800 border-2 border-slate-300 transition">
+        項目・一覧を見る
+      </button>
+    </div>
+
+    <!-- =========================================================
+         左ペイン：つくば市内 インタラクティブSVGマップ（メイン）
+    ========================================================== -->
+    <div id="left-map-pane" class="flex-1 min-w-0 relative overflow-hidden bg-[#E2ECE9]">
+      <div id="map-canvas-wrap" class="w-full h-full relative select-none overflow-hidden">
+        <svg id="tsukuba-svg-map" viewBox="0 0 1000 840" class="w-full h-full block" role="img" aria-label="つくば市内 透析施設インタラクティブSVGマップ">
+          <defs>
+            <linearGradient id="landGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#FBFDFC" />
+              <stop offset="100%" stop-color="#EFF6F4" />
+            </linearGradient>
+            <filter id="cityShadow" x="-10%" y="-10%" width="120%" height="120%">
+              <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0B3944" flood-opacity="0.08"/>
+            </filter>
+            <filter id="pinShadow" x="-40%" y="-40%" width="180%" height="180%">
+              <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.34"/>
+            </filter>
+            <pattern id="gridDots" width="28" height="28" patternUnits="userSpaceOnUse">
+              <circle cx="2" cy="2" r="0.9" fill="#94A3B8" opacity="0.24" />
+            </pattern>
+          </defs>
+
+          <!-- 背景 -->
+          <rect x="-500" y="-500" width="2000" height="1900" fill="#E2ECE9" />
+          <rect x="-500" y="-500" width="2000" height="1900" fill="url(#gridDots)" />
+
+          <!-- パン・ズーム対象レイヤー -->
+          <g id="map-viewport-group" transform="translate(0,0) scale(1)">
+            <!-- つくば市域シルエット -->
+            <path d="M440,54 C535,36 642,60 694,128 C735,182 764,252 795,338 C836,455 858,558 824,646 C792,724 686,742 574,724 C442,704 252,726 116,698 C54,684 38,622 74,558 C118,484 186,432 222,354 C252,290 280,198 338,138 C378,96 404,62 440,54 Z"
+              fill="url(#landGrad)" stroke="#64748B" stroke-width="2.5" stroke-dasharray="9,5" filter="url(#cityShadow)" />
+
+            <!-- 緑地帯・公園エリア -->
+            <ellipse cx="520" cy="158" rx="135" ry="58" fill="#D1E7DC" opacity="0.72" />
+            <path d="M620,275 L698,268 L722,340 L674,364 L615,338 Z" fill="#C6F6D5" stroke="#4ADE80" stroke-width="1.2" opacity="0.82" />
+            <text x="670" y="314" text-anchor="middle" font-size="14" fill="#14532D" font-weight="800" class="svg-label-halo-sm">筑波大学</text>
+
+            <rect x="592" y="396" width="58" height="34" rx="8" fill="#BBF7D0" opacity="0.78" />
+            <text x="621" y="418" text-anchor="middle" font-size="13" fill="#14532D" font-weight="800" class="svg-label-halo-sm">中央公園</text>
+
+            <ellipse cx="598" cy="512" rx="48" ry="28" fill="#BBF7D0" opacity="0.78" />
+            <text x="598" y="517" text-anchor="middle" font-size="13.5" fill="#14532D" font-weight="800" class="svg-label-halo-sm">洞峰公園</text>
+
+            <ellipse cx="290" cy="542" rx="46" ry="26" fill="#BBF7D0" opacity="0.78" />
+            <text x="290" y="547" text-anchor="middle" font-size="13" fill="#14532D" font-weight="800" class="svg-label-halo-sm">万博記念公園</text>
+
+            <!-- 筑波山（877m）等高線＆シルエット -->
+            <g opacity="0.9">
+              <ellipse cx="524" cy="138" rx="92" ry="38" fill="none" stroke="#6B9080" stroke-width="1.5" opacity="0.6" />
+              <ellipse cx="524" cy="134" rx="68" ry="28" fill="none" stroke="#52796F" stroke-width="1.5" opacity="0.65" />
+              <path d="M430,152 L488,88 L528,124 L574,80 L626,152 Z" fill="#95B8A6" opacity="0.75" />
+              <path d="M460,152 L488,102 L516,132 L552,96 L594,152 Z" fill="#52796F" opacity="0.52" />
+              <polygon points="488,88 482,96 494,96" fill="#0B3944" />
+              <polygon points="574,80 568,88 580,88" fill="#0B3944" />
+              <text x="528" y="168" text-anchor="middle" font-size="16" fill="#0B3944" font-weight="800" class="svg-label-halo">筑波山 (877m)</text>
+            </g>
+
+            <!-- 河川（桜川・小貝川・花室川） -->
+            <g fill="none" stroke-linecap="round">
+              <path d="M622,102 Q695,200 732,292 T812,438 T865,515" stroke="#93C5FD" stroke-width="10" opacity="0.88" />
+              <path d="M622,102 Q695,200 732,292 T812,438 T865,515" stroke="#3B82F6" stroke-width="3" opacity="0.85" />
+              <text x="752" y="275" font-size="14" fill="#1D4ED8" font-weight="800" class="svg-label-halo-sm" transform="rotate(64 752 275)">桜川</text>
+
+              <path d="M210,180 Q140,360 120,505 T65,695" stroke="#93C5FD" stroke-width="9" opacity="0.78" />
+              <text x="115" y="445" font-size="13.5" fill="#1D4ED8" font-weight="800" class="svg-label-halo-sm" transform="rotate(-76 115 445)">小貝川</text>
+
+              <path d="M510,455 Q615,485 695,540 T830,595" stroke="#60A5FA" stroke-width="5" opacity="0.82" />
+              <text x="695" y="530" font-size="13" fill="#1D4ED8" font-weight="800" class="svg-label-halo-sm" transform="rotate(28 695 530)">花室川</text>
+            </g>
+
+            <!-- 道路ネットワーク -->
+            <g fill="none" stroke-linecap="round">
+              <path d="M220,195 Q480,178 765,212" stroke="#94A3B8" stroke-width="5" opacity="0.8" />
+              <text x="330" y="180" font-size="13" fill="#334155" font-weight="800" class="svg-label-halo-sm">国道125号</text>
+
+              <path d="M452,185 L452,685" stroke="#CBD5E1" stroke-width="7.5" />
+              <path d="M452,185 L452,685" stroke="#94A3B8" stroke-width="3" />
+              <text x="442" y="275" text-anchor="end" font-size="13" fill="#1E293B" font-weight="800" class="svg-label-halo-sm">学園西大通り</text>
+
+              <path d="M608,185 L608,675" stroke="#CBD5E1" stroke-width="7.5" />
+              <path d="M608,185 L608,675" stroke="#94A3B8" stroke-width="3" />
+              <text x="618" y="238" text-anchor="start" font-size="13" fill="#1E293B" font-weight="800" class="svg-label-halo-sm">学園東大通り</text>
+
+              <path d="M368,285 Q485,395 568,515 T672,705" stroke="#94A3B8" stroke-width="4.5" stroke-dasharray="10,4" />
+              <text x="636" y="638" font-size="13" fill="#334155" font-weight="800" class="svg-label-halo-sm" transform="rotate(56 636 638)">国道408号</text>
+
+              <!-- 常磐自動車道 -->
+              <path d="M60,540 Q310,538 518,568 T910,585" stroke="#D97706" stroke-width="9" opacity="0.65" />
+              <path d="M60,540 Q310,538 518,568 T910,585" stroke="#FFFFFF" stroke-width="1.8" stroke-dasharray="12,10" opacity="0.95" />
+              <text x="815" y="564" font-size="13.5" fill="#78350F" font-weight="800" class="svg-label-halo-sm">常磐自動車道</text>
+
+              <!-- 圏央道 -->
+              <path d="M120,688 Q480,648 845,692" stroke="#D97706" stroke-width="8" opacity="0.6" />
+              <path d="M120,688 Q480,648 845,692" stroke="#FFFFFF" stroke-width="1.5" stroke-dasharray="9,9" opacity="0.9" />
+              <text x="480" y="675" text-anchor="middle" font-size="13" fill="#78350F" font-weight="800" class="svg-label-halo-sm">圏央道</text>
+            </g>
+
+            <!-- ICバッジ -->
+            <g font-size="12" font-weight="800">
+              <rect x="196" y="522" width="72" height="22" rx="5" fill="#FFEDD5" stroke="#EA580C" stroke-width="1.8"/>
+              <text x="232" y="537" text-anchor="middle" fill="#9A3412">谷田部IC</text>
+
+              <rect x="478" y="552" width="90" height="22" rx="5" fill="#FFEDD5" stroke="#EA580C" stroke-width="1.8"/>
+              <text x="523" y="567" text-anchor="middle" fill="#9A3412">つくば牛久IC</text>
+
+              <rect x="692" y="562" width="76" height="22" rx="5" fill="#FFEDD5" stroke="#EA580C" stroke-width="1.8"/>
+              <text x="730" y="577" text-anchor="middle" fill="#9A3412">桜土浦IC</text>
+            </g>
+
+            <!-- 地区名 -->
+            <g font-size="17" fill="#334155" font-weight="800" opacity="0.45" letter-spacing="1.5">
+              <text x="520" y="226" text-anchor="middle" class="svg-label-halo">筑波・北条</text>
+              <text x="336" y="288" text-anchor="middle" class="svg-label-halo">大穂・筑穂</text>
+              <text x="695" y="252" text-anchor="middle" class="svg-label-halo">天久保・桜</text>
+              <text x="336" y="394" text-anchor="middle" class="svg-label-halo">学園の森</text>
+              <text x="515" y="616" text-anchor="middle" class="svg-label-halo">谷田部・二の宮</text>
+              <text x="735" y="642" text-anchor="middle" class="svg-label-halo">茎崎・高見原</text>
+            </g>
+
+            <!-- TX つくばエクスプレス路線 -->
+            <g>
+              <path d="M115,632 L292,528 L460,445 L608,378" stroke="#0F4C5C" stroke-width="9" stroke-linecap="round" fill="none" />
+              <path d="M115,632 L292,528 L460,445 L608,378" stroke="#FFFFFF" stroke-width="2" stroke-dasharray="9,9" fill="none" opacity="0.85" />
+              <text x="195" y="564" font-size="14" fill="#0F4C5C" font-weight="800" class="svg-label-halo-sm" transform="rotate(-30 195 564)">TX つくばエクスプレス</text>
+            </g>
+
+            <!-- TX 4駅マーカー（クリックでズーム＆絞り込み） -->
+            <g id="tx-stations-layer">
+              <g class="tx-station-node" onclick="jumpToStation('TXみどりの駅周辺', 148, 615)">
+                <circle cx="148" cy="615" r="11.5" fill="#FFFFFF" stroke="#0F4C5C" stroke-width="4" />
+                <rect x="92" y="632" width="112" height="26" rx="13" fill="#0F4C5C" stroke="#FFFFFF" stroke-width="2" />
+                <text x="148" y="650" text-anchor="middle" font-size="13.5" font-weight="800" fill="#FFFFFF">みどりの駅</text>
+              </g>
+              <g class="tx-station-node" onclick="jumpToStation('TX万博記念公園駅周辺', 292, 528)">
+                <circle cx="292" cy="528" r="11.5" fill="#FFFFFF" stroke="#0F4C5C" stroke-width="4" />
+                <rect x="218" y="545" width="148" height="26" rx="13" fill="#0F4C5C" stroke="#FFFFFF" stroke-width="2" />
+                <text x="292" y="563" text-anchor="middle" font-size="13.5" font-weight="800" fill="#FFFFFF">万博記念公園駅</text>
+              </g>
+              <g class="tx-station-node" onclick="jumpToStation('TX研究学園駅周辺', 460, 445)">
+                <circle cx="460" cy="445" r="11.5" fill="#FFFFFF" stroke="#0F4C5C" stroke-width="4" />
+                <rect x="402" y="462" width="116" height="26" rx="13" fill="#0F4C5C" stroke="#FFFFFF" stroke-width="2" />
+                <text x="460" y="480" text-anchor="middle" font-size="13.5" font-weight="800" fill="#FFFFFF">研究学園駅</text>
+              </g>
+              <g class="tx-station-node" onclick="jumpToStation('TXつくば駅周辺', 608, 378)">
+                <circle cx="608" cy="378" r="12.5" fill="#FFFFFF" stroke="#EA580C" stroke-width="4.5" />
+                <rect x="626" y="364" width="102" height="27" rx="13.5" fill="#0B3944" stroke="#FFFFFF" stroke-width="2" />
+                <text x="677" y="383" text-anchor="middle" font-size="14" font-weight="800" fill="#FFFFFF">つくば駅</text>
+              </g>
+            </g>
+
+            <!-- 病院の印（ピン）レイヤー -->
+            <g id="map-pins-layer"></g>
+          </g>
+        </svg>
+
+        <!-- ピンホバー時ツールチップ -->
+        <div id="map-hover-tooltip" class="hidden pointer-events-none fixed z-50 bg-[#0B3944]/95 text-white rounded-xl px-3 py-2 shadow-2xl border-2 border-white/20 max-w-[280px] text-[0.8rem]"></div>
+      </div>
+
+      <!-- マップ左上：表示件数チップ & TX駅クイックジャンプ -->
+      <div class="absolute top-3 left-3 right-3 z-20 pointer-events-none flex flex-wrap items-center gap-2">
+        <div class="pointer-events-auto glass-panel rounded-2xl border-2 border-slate-300 shadow-lg px-3 py-1.5 flex items-center gap-2 text-[0.8rem] font-extrabold text-[#0F4C5C]">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#16A34A]"></span>
+          <span>つくば市内 <span id="map-status-count" class="text-[#EA580C]">10</span> / <span id="map-total-count">10</span>件 表示中</span>
+        </div>
+        <div class="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button type="button" onclick="quickStationFilter('all')" data-st="all"
+            class="st-chip min-h-[38px] px-3 rounded-xl border-2 text-[0.75rem] font-bold transition shadow-xs bg-[#0F4C5C] text-white border-[#0F4C5C]">すべて</button>
+          <button type="button" onclick="quickStationFilter('TXみどりの駅周辺')" data-st="TXみどりの駅周辺"
+            class="st-chip min-h-[38px] px-3 rounded-xl border-2 text-[0.75rem] font-bold transition shadow-xs bg-white/95 text-slate-800 border-slate-300 hover:bg-[#FFF7ED]">みどりの</button>
+          <button type="button" onclick="quickStationFilter('TX万博記念公園駅周辺')" data-st="TX万博記念公園駅周辺"
+            class="st-chip min-h-[38px] px-3 rounded-xl border-2 text-[0.75rem] font-bold transition shadow-xs bg-white/95 text-slate-800 border-slate-300 hover:bg-[#FFF7ED]">万博記念公園</button>
+          <button type="button" onclick="quickStationFilter('TX研究学園駅周辺')" data-st="TX研究学園駅周辺"
+            class="st-chip min-h-[38px] px-3 rounded-xl border-2 text-[0.75rem] font-bold transition shadow-xs bg-white/95 text-slate-800 border-slate-300 hover:bg-[#FFF7ED]">研究学園</button>
+          <button type="button" onclick="quickStationFilter('TXつくば駅周辺')" data-st="TXつくば駅周辺"
+            class="st-chip min-h-[38px] px-3 rounded-xl border-2 text-[0.75rem] font-bold transition shadow-xs bg-white/95 text-slate-800 border-slate-300 hover:bg-[#FFF7ED]">つくば</button>
+        </div>
+      </div>
+
+      <!-- マップ左下：方位磁針・スケールバー・地図操作ツールバー -->
+      <div class="absolute bottom-3 left-3 z-20 pointer-events-none flex flex-col items-start gap-2">
+        <!-- 方位磁針＆スケールバー -->
+        <div class="flex items-center gap-2 glass-panel rounded-xl border border-slate-300 shadow-sm px-2.5 py-1 text-[0.7rem] font-extrabold text-[#0F4C5C]">
+          <svg class="w-5 h-5" viewBox="-12 -12 24 24" aria-hidden="true">
+            <polygon points="0,-10 -3.5,0 3.5,0" fill="#EA580C"/>
+            <polygon points="0,10 -3.5,0 3.5,0" fill="#475569"/>
+          </svg>
+          <span>N</span>
+          <span class="w-px h-4 bg-slate-300 mx-0.5"></span>
+          <div class="flex items-center gap-1">
+            <span class="w-10 h-1.5 border-x-2 border-b-2 border-[#0F4C5C] inline-block"></span>
+            <span>約2km</span>
+          </div>
+        </div>
+
+        <!-- 表示切替ボタン -->
+        <div class="pointer-events-auto glass-panel rounded-2xl border-2 border-slate-300 shadow-lg p-1 flex flex-wrap items-center gap-1 text-[0.75rem] font-bold">
+          <button type="button" onclick="toggleMapOption('showLabels')" id="opt-labels" class="min-h-[40px] px-2.5 rounded-xl transition bg-[#0F4C5C] text-white">略称ラベル</button>
+          <button type="button" onclick="toggleMapOption('showBadges')" id="opt-badges" class="min-h-[40px] px-2.5 rounded-xl transition bg-[#0F4C5C] text-white">詳細バッジ</button>
+          <button type="button" onclick="toggleMapOption('onlyMatched')" id="opt-matched" class="min-h-[40px] px-2.5 rounded-xl transition bg-white hover:bg-slate-100 text-slate-800 border border-slate-300">該当のみ</button>
+        </div>
+
+        <!-- ズームボタン -->
+        <div class="pointer-events-auto glass-panel rounded-2xl border-2 border-slate-300 shadow-lg overflow-hidden inline-flex text-[0.85rem] font-extrabold text-[#0F4C5C]">
+          <button type="button" onclick="zoomByFactor(1.25)" class="min-h-[42px] px-3.5 hover:bg-teal-50 transition" title="拡大">＋</button>
+          <button type="button" onclick="zoomByFactor(0.8)" class="min-h-[42px] px-3.5 border-l-2 border-slate-200 hover:bg-teal-50 transition" title="縮小">－</button>
+          <button type="button" onclick="resetMapView()" class="min-h-[42px] px-3 border-l-2 border-slate-200 text-[0.75rem] hover:bg-teal-50 transition" title="全体表示">全体表示</button>
+        </div>
+      </div>
+
+      <!-- マップ右下：「マークの意味（凡例）」欄（初期展開・実物一致SVGミニアイコン付き） -->
+      <aside id="legend-panel"
+        class="absolute bottom-3 right-3 z-20 glass-panel rounded-2xl border-2 border-[#0F4C5C]/40 shadow-2xl w-[calc(100%-24px)] max-w-[330px] xl:max-w-[380px] flex flex-col overflow-hidden"
+        aria-label="マークの意味（凡例）">
+        <div class="px-3 py-1.5 bg-[#0F4C5C] text-white flex items-center justify-between gap-2 shrink-0">
+          <h2 class="text-[0.88rem] font-extrabold tracking-tight flex items-center gap-1.5">
+            <span class="inline-flex w-5 h-5 rounded-full bg-[#EA580C] items-center justify-center text-[0.7rem] font-extrabold">?</span>
+            マークの意味
+          </h2>
+          <button type="button" onclick="toggleLegendCollapse()" id="legend-collapse-btn"
+            class="min-h-[34px] px-2.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[0.72rem] font-bold transition">
+            閉じる
+          </button>
+        </div>
+
+        <div id="legend-body" class="overflow-y-auto nice-scroll max-h-[40vh] p-2.5 space-y-2 text-slate-900 text-[0.74rem]">
+          <!-- (1) ピンの色（空き状況） -->
+          <div>
+            <p class="font-extrabold text-[#0F4C5C] border-b border-slate-300 pb-0.5 mb-1">ピンの色（空き状況）</p>
+            <div class="grid grid-cols-2 gap-1 font-semibold">
+              <div class="flex items-center gap-1.5">
+                <svg class="w-5 h-5 shrink-0" viewBox="-16 -38 32 42"><path d="M0,0 C-13,-12 -14,-30 0,-30 C14,-30 13,-12 0,0 Z" fill="#16A34A" stroke="#FFF" stroke-width="2.5"/><rect x="-2.5" y="-23" width="5" height="11" rx="1" fill="#FFF"/><rect x="-5.5" y="-20" width="11" height="5" rx="1" fill="#FFF"/></svg>
+                <span><strong>◯</strong> 空きあり</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <svg class="w-5 h-5 shrink-0" viewBox="-16 -38 32 42"><path d="M0,0 C-13,-12 -14,-30 0,-30 C14,-30 13,-12 0,0 Z" fill="#D97706" stroke="#FFF" stroke-width="2.5"/><rect x="-2.5" y="-23" width="5" height="11" rx="1" fill="#FFF"/><rect x="-5.5" y="-20" width="11" height="5" rx="1" fill="#FFF"/></svg>
+                <span><strong>△</strong> 要相談</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <svg class="w-5 h-5 shrink-0" viewBox="-16 -38 32 42"><path d="M0,0 C-13,-12 -14,-30 0,-30 C14,-30 13,-12 0,0 Z" fill="#64748B" stroke="#FFF" stroke-width="2.5"/><rect x="-2.5" y="-23" width="5" height="11" rx="1" fill="#FFF"/><rect x="-5.5" y="-20" width="11" height="5" rx="1" fill="#FFF"/></svg>
+                <span><strong>×</strong> 満床・休止</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <svg class="w-5 h-5 shrink-0" viewBox="-20 -40 40 44"><circle cx="0" cy="-16" r="17" fill="none" stroke="#EA580C" stroke-width="3.5" opacity="0.75"/><path d="M0,0 C-12,-11 -13,-27 0,-27 C13,-27 12,-11 0,0 Z" fill="#16A34A" stroke="#EA580C" stroke-width="3"/></svg>
+                <span>選択中の施設</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- (2) ピン右上の丸バッジ -->
+          <div>
+            <p class="font-extrabold text-[#0F4C5C] border-b border-slate-300 pb-0.5 mb-1">ピン右上の丸バッジ（主な対応）</p>
+            <div class="grid grid-cols-3 gap-1 font-semibold">
+              <div class="flex items-center gap-1"><span class="inline-flex w-5 h-5 rounded-full bg-[#0B3944] text-white text-[0.65rem] font-extrabold items-center justify-center shrink-0">夜</span><span>夜間</span></div>
+              <div class="flex items-center gap-1"><span class="inline-flex w-5 h-5 rounded-full bg-[#0B3944] text-white text-[0.65rem] font-extrabold items-center justify-center shrink-0">泊</span><span>泊まり</span></div>
+              <div class="flex items-center gap-1"><span class="inline-flex w-5 h-5 rounded-full bg-[#0B3944] text-white text-[0.65rem] font-extrabold items-center justify-center shrink-0">旅</span><span>旅行</span></div>
+              <div class="flex items-center gap-1"><span class="inline-flex w-5 h-5 rounded-full bg-[#0B3944] text-white text-[0.65rem] font-extrabold items-center justify-center shrink-0">出</span><span>出張</span></div>
+              <div class="flex items-center gap-1"><span class="inline-flex w-5 h-5 rounded-full bg-[#0B3944] text-white text-[0.65rem] font-extrabold items-center justify-center shrink-0">日</span><span>日曜</span></div>
+              <div class="flex items-center gap-1"><span class="inline-flex w-5 h-5 rounded-full bg-[#0B3944] text-white text-[0.65rem] font-extrabold items-center justify-center shrink-0">送</span><span>送迎</span></div>
+              <div class="flex items-center gap-1"><span class="inline-flex w-5 h-5 rounded-full bg-[#0B3944] text-white text-[0.65rem] font-extrabold items-center justify-center shrink-0">車</span><span>車椅子</span></div>
+              <div class="flex items-center gap-1"><span class="inline-flex w-5 h-5 rounded-full bg-[#0B3944] text-white text-[0.65rem] font-extrabold items-center justify-center shrink-0">食</span><span>食事</span></div>
+              <div class="flex items-center gap-1"><span class="inline-flex w-5 h-5 rounded-full bg-[#0B3944] text-white text-[0.65rem] font-extrabold items-center justify-center shrink-0">感</span><span>感染症</span></div>
+            </div>
+          </div>
+
+          <!-- (3) 地図上の印・線 -->
+          <div>
+            <p class="font-extrabold text-[#0F4C5C] border-b border-slate-300 pb-0.5 mb-1">地図上の印・線</p>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold">
+              <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded-full bg-white border-2 border-[#0F4C5C] inline-block"></span>TX駅</span>
+              <span class="inline-flex items-center gap-1"><span class="px-1 rounded bg-[#FFEDD5] border border-[#EA580C] text-[#9A3412] text-[0.65rem] font-extrabold">IC</span>高速IC</span>
+              <span class="inline-flex items-center gap-1"><span class="w-4 h-2.5 rounded bg-[#BBF7D0] border border-[#4ADE80] inline-block"></span>公園</span>
+              <span class="inline-flex items-center gap-1"><span class="w-4 h-1 rounded bg-[#3B82F6] inline-block"></span>河川</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- =========================================================
+         右ペイン：項目パネル（検索・条件・施設一覧・受け入れ条件）
+    ========================================================== -->
+    <aside id="right-items-pane"
+      class="w-full lg:w-[400px] xl:w-[460px] shrink-0 border-t-2 lg:border-t-0 lg:border-l-2 border-slate-200 bg-white flex flex-col overflow-hidden"
+      aria-label="項目パネル">
+
+      <!-- 右パネル内サブタブ（Sticky） -->
+      <div class="p-2.5 bg-slate-50 border-b-2 border-slate-200 grid grid-cols-2 gap-2 shrink-0">
+        <button type="button" id="right-subtab-list" onclick="switchRightSubtab('list')"
+          class="min-h-[44px] px-2 rounded-xl text-[0.84rem] font-extrabold transition bg-[#0F4C5C] text-white shadow-xs">
+          条件・一覧 (<span id="right-match-count">10</span>)
+        </button>
+        <button type="button" id="right-subtab-detail" onclick="switchRightSubtab('detail')"
+          class="min-h-[44px] px-2 rounded-xl text-[0.84rem] font-extrabold transition bg-white text-slate-800 border-2 border-slate-300 hover:bg-[#FFF7ED] truncate">
+          選択中の条件
+        </button>
+      </div>
+
+      <!-- サブタブ1：条件・一覧 -->
+      <div id="right-panel-list" class="flex-1 overflow-y-auto nice-scroll p-3 space-y-3">
+        <!-- フリーワード検索 -->
+        <div class="relative">
+          <svg class="w-5 h-5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/></svg>
+          <input type="text" id="filter-keyword" oninput="applyFilters()" placeholder="施設名・駅・住所・備考で検索"
+            class="w-full min-h-[44px] pl-10 pr-3 rounded-xl border-2 border-slate-300 bg-white text-[0.84rem] font-medium focus:border-[#0D9488]" />
+        </div>
+
+        <!-- エリア & 並び替え -->
+        <div class="grid grid-cols-2 gap-2">
+          <select id="filter-area" onchange="applyFilters()" class="min-h-[42px] px-2.5 rounded-xl border-2 border-slate-300 bg-white text-[0.78rem] font-bold text-slate-800">
+            <option value="all">エリア：すべて</option>
+            <option value="TXつくば駅周辺">TXつくば駅周辺</option>
+            <option value="TX研究学園駅周辺">TX研究学園駅周辺</option>
+            <option value="TX万博記念公園駅周辺">TX万博記念公園駅周辺</option>
+            <option value="TXみどりの駅周辺">TXみどりの駅周辺</option>
+            <option value="筑波・北条エリア">筑波・北条エリア</option>
+            <option value="大穂・筑穂エリア">大穂・筑穂エリア</option>
+            <option value="谷田部・二の宮エリア">谷田部・二の宮エリア</option>
+            <option value="茎崎・高見原エリア">茎崎・高見原エリア</option>
+          </select>
+          <select id="filter-sort" onchange="applyFilters()" class="min-h-[42px] px-2.5 rounded-xl border-2 border-slate-300 bg-white text-[0.78rem] font-bold text-slate-800">
+            <option value="recommended">おすすめ・空き順</option>
+            <option value="updated">更新が新しい順</option>
+            <option value="name">名前順</option>
+          </select>
+        </div>
+
+        <!-- 空き枠ありのみ トグル -->
+        <label class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-emerald-50 border-2 border-emerald-300 cursor-pointer">
+          <span class="font-extrabold text-emerald-950 text-[0.82rem]">◯ 空き枠ありのみ表示</span>
+          <input type="checkbox" id="filter-only-open" onchange="applyFilters()" class="w-5 h-5 accent-[#16A34A]" />
+        </label>
+
+        <!-- クール / 時間帯 -->
+        <div>
+          <p class="text-[0.76rem] font-extrabold text-slate-700 mb-1.5">クール・時間帯</p>
+          <div id="cool-selector-pills" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <!-- 透析種別・受け入れ条件チップ（全10種・複数選択） -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <p class="text-[0.76rem] font-extrabold text-slate-700">透析種別・受け入れ条件</p>
+            <button type="button" id="btn-clear-filters" onclick="resetAllFilters()" class="hidden text-[0.74rem] font-bold text-[#EA580C] hover:underline">条件をクリア</button>
+          </div>
+          <div id="tag-filter-chips" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <!-- 該当施設カード一覧 -->
+        <div class="pt-2 border-t-2 border-slate-200 space-y-2.5" id="right-facility-list"></div>
+      </div>
+
+      <!-- サブタブ2：選択中の条件 -->
+      <div id="right-panel-detail" class="hidden flex-1 overflow-y-auto nice-scroll p-3 space-y-3"></div>
+    </aside>
+  </section>
+
+  <!-- =========================================================
+       タブ2：比較・お気に入り
+  ========================================================== -->
+  <section id="view-compare" class="tab-view hidden max-w-6xl mx-auto px-3 sm:px-5 py-6 space-y-6">
+    <div class="bg-white rounded-2xl border-2 border-slate-200 shadow-xs p-5">
+      <h2 class="text-[1.2rem] font-extrabold text-[#0F4C5C] mb-3">お気に入り登録した施設</h2>
+      <div id="favorites-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </div>
+    <div class="bg-white rounded-2xl border-2 border-slate-200 shadow-xs p-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-[1.2rem] font-extrabold text-[#0F4C5C]">施設・受け入れ条件 比較表（最大3施設）</h2>
+          <p class="text-[0.82rem] text-slate-700 mt-0.5">内容が異なる行は薄い黄色（#FEF9C3）でハイライトされます。</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <label class="inline-flex items-center gap-2 text-[0.82rem] font-bold text-[#9A3412] bg-[#FFF7ED] border-2 border-[#FDBA74] px-3 py-1.5 rounded-xl cursor-pointer">
+            <input type="checkbox" id="compare-diff-toggle" checked onchange="renderCompareView()" class="accent-[#EA580C] w-5 h-5" />
+            差異ハイライト
+          </label>
+          <button type="button" onclick="clearCompare()" class="min-h-[42px] px-3 text-[0.82rem] font-bold text-slate-700 hover:text-rose-700 underline">クリア</button>
+        </div>
+      </div>
+      <div id="compare-table-wrap" class="overflow-x-auto nice-scroll"></div>
+    </div>
+    <footer class="text-center text-[0.75rem] text-slate-600 pt-2">
+      運営：<strong>オレンジロケッツ運営事務局</strong>（つくば市内 透析施設マッチング デモ版）
+    </footer>
+  </section>
+
+  <!-- =========================================================
+       タブ3：持ち物・受診準備
+  ========================================================== -->
+  <section id="view-prep" class="tab-view hidden max-w-6xl mx-auto px-3 sm:px-5 py-6 space-y-6">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-7 bg-white rounded-2xl border-2 border-slate-200 shadow-xs p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-[1.2rem] font-extrabold text-[#0F4C5C]">透析持ち物チェックリスト</h2>
+          <button type="button" onclick="resetChecklist()" class="min-h-[40px] px-2 text-[0.8rem] font-bold text-[#C2410C] hover:underline">初期リストに戻す</button>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3.5 border-2 border-slate-200">
+          <div class="flex justify-between text-[0.84rem] font-bold mb-2">
+            <span>準備の進捗</span>
+            <span id="prep-progress-text" class="text-[#0F4C5C]">0 / 0 完了</span>
+          </div>
+          <div class="w-full h-3.5 bg-slate-200 rounded-full overflow-hidden">
+            <div id="prep-progress-bar" class="h-full bg-gradient-to-r from-[#0D9488] to-[#EA580C] transition-all duration-300 rounded-full" style="width:0%"></div>
+          </div>
+        </div>
+        <div id="checklist-categories" class="space-y-4"></div>
+        <form onsubmit="addChecklistItem(event)" class="flex flex-wrap gap-2 pt-3 border-t-2 border-slate-200">
+          <select id="new-checklist-cat" class="min-h-[44px] px-3 rounded-xl border-2 border-slate-300 bg-white text-[0.82rem] font-bold">
+            <option value="毎回基本">毎回基本</option>
+            <option value="臨時・旅行・出張">臨時・旅行・出張</option>
+            <option value="夜間・オーバーナイト">夜間・オーバーナイト</option>
+          </select>
+          <input type="text" id="new-checklist-text" required placeholder="持ち物を追加"
+            class="flex-1 min-w-[160px] min-h-[44px] px-3 rounded-xl border-2 border-slate-300 text-[0.84rem]" />
+          <button type="submit" class="min-h-[44px] px-5 bg-[#0F4C5C] hover:bg-[#0D9488] text-white rounded-xl text-[0.84rem] font-bold">追加</button>
+        </form>
+      </div>
+
+      <div class="lg:col-span-5 bg-white rounded-2xl border-2 border-slate-200 shadow-xs p-5 space-y-4">
+        <h2 class="text-[1.2rem] font-extrabold text-[#0F4C5C]">相談リクエスト履歴</h2>
+        <div id="inquiry-history-list" class="space-y-3"></div>
+      </div>
+    </div>
+    <footer class="text-center text-[0.75rem] text-slate-600 pt-2">
+      運営：<strong>オレンジロケッツ運営事務局</strong>（つくば市内 透析施設マッチング デモ版）
+    </footer>
+  </section>
+
+  <!-- =========================================================
+       タブ4：医療機関管理（デモ）
+  ========================================================== -->
+  <section id="view-admin" class="tab-view hidden max-w-6xl mx-auto px-3 sm:px-5 py-6 space-y-5">
+    <div class="bg-[#0B3944] text-white rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b-4 border-[#EA580C]">
+      <div>
+        <span class="inline-block bg-[#EA580C] text-white text-[0.74rem] font-bold px-3 py-0.5 rounded-full mb-1">医療機関管理（デモ）</span>
+        <h2 class="text-[1.2rem] font-extrabold">空き枠・受け入れ条件ポータル</h2>
+      </div>
+      <select id="admin-facility-select" onchange="renderAdminView()" class="min-h-[44px] px-3 rounded-xl bg-white/15 border-2 border-white/40 text-white text-[0.84rem] font-bold max-w-full"></select>
+    </div>
+
+    <div id="admin-kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+      <div class="xl:col-span-6 bg-white rounded-2xl border-2 border-slate-200 shadow-xs p-5 space-y-3">
+        <h3 class="text-[1.05rem] font-extrabold text-[#0F4C5C]">週間空き状況エディタ（クリックで切替）</h3>
+        <div id="admin-matrix-editor" class="overflow-x-auto nice-scroll"></div>
+      </div>
+      <div class="xl:col-span-6 bg-white rounded-2xl border-2 border-slate-200 shadow-xs p-5 space-y-3">
+        <h3 class="text-[1.05rem] font-extrabold text-[#0F4C5C]">受け入れ条件エディタ</h3>
+        <div id="admin-acceptance-editor"></div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+      <div class="xl:col-span-7 bg-white rounded-2xl border-2 border-slate-200 shadow-xs p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-[1.05rem] font-extrabold text-[#0F4C5C]">相談リクエスト管理</h3>
+          <label class="inline-flex items-center gap-2 text-[0.8rem] font-bold bg-slate-100 px-3 py-1.5 rounded-xl cursor-pointer">
+            <input type="checkbox" id="admin-all-inquiries" onchange="renderAdminView()" class="accent-[#EA580C] w-5 h-5" />
+            全施設を表示
+          </label>
+        </div>
+        <div id="admin-inquiries-list" class="space-y-3 max-h-[460px] overflow-y-auto nice-scroll pr-1"></div>
+      </div>
+
+      <div class="xl:col-span-5 space-y-4">
+        <div class="bg-white rounded-2xl border-2 border-slate-200 shadow-xs p-5 space-y-3">
+          <h3 class="text-[1.05rem] font-extrabold text-[#0F4C5C]">CSV入出力（Excel対応）</h3>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="exportAllCSV()" class="min-h-[44px] px-4 rounded-xl bg-[#0F4C5C] hover:bg-[#0D9488] text-white text-[0.8rem] font-bold">全施設CSVを出力</button>
+            <button type="button" onclick="downloadTemplateCSV()" class="min-h-[44px] px-4 rounded-xl border-2 border-[#0D9488] text-[#0F4C5C] hover:bg-teal-50 text-[0.8rem] font-bold">テンプレートDL</button>
+            <label class="min-h-[44px] px-4 rounded-xl border-2 border-[#EA580C] text-[#9A3412] hover:bg-[#FFF7ED] text-[0.8rem] font-bold cursor-pointer inline-flex items-center">
+              CSVインポート
+              <input type="file" accept=".csv,text/csv" class="hidden" onchange="importCSV(event)" />
+            </label>
+          </div>
+          <div id="csv-import-report" class="hidden rounded-xl border-2 p-3 text-[0.8rem]"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl border-2 border-slate-200 shadow-xs p-5 space-y-3">
+          <h3 class="text-[1.05rem] font-extrabold text-[#0F4C5C]">新規施設掲載リクエスト（デモ）</h3>
+          <p class="text-[0.8rem] text-slate-700">送信先：<strong>オレンジロケッツ運営事務局</strong></p>
+          <form onsubmit="submitListingRequest(event)" class="space-y-2.5 text-[0.84rem]">
+            <input type="text" name="orgName" required placeholder="医療機関名" class="w-full min-h-[44px] px-3 rounded-xl border-2 border-slate-300" />
+            <div class="grid grid-cols-2 gap-2">
+              <input type="text" name="area" required placeholder="エリア" class="min-h-[44px] px-3 rounded-xl border-2 border-slate-300" />
+              <input type="text" name="contact" required placeholder="ご担当者名" class="min-h-[44px] px-3 rounded-xl border-2 border-slate-300" />
+            </div>
+            <button type="submit" class="w-full min-h-[46px] rounded-xl bg-[#EA580C] hover:bg-[#C2410C] text-white font-bold">事務局へ送信（デモ）</button>
+          </form>
+          <div id="listing-requests-log" class="space-y-1.5 text-[0.78rem]"></div>
+        </div>
+      </div>
+    </div>
+    <footer class="text-center text-[0.75rem] text-slate-600 pt-2">
+      運営：<strong>オレンジロケッツ運営事務局</strong>（つくば市内 透析施設マッチング デモ版）
+    </footer>
+  </section>
+
+  <!-- =========================================================
+       モーダル：施設詳細＆相談リクエスト
+  ========================================================== -->
+  <div id="detail-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/65 backdrop-blur-xs p-3 overflow-y-auto" role="dialog" aria-modal="true">
+    <div class="modal-enter bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden my-auto">
+      <div class="bg-[#0B3944] text-white px-5 py-4 flex items-start justify-between gap-3 border-b-4 border-[#EA580C] shrink-0">
+        <div>
+          <div class="flex flex-wrap items-center gap-2 mb-1">
+            <span id="modal-area" class="text-[0.74rem] font-bold bg-[#EA580C] px-2.5 py-0.5 rounded-full"></span>
+            <span id="modal-status" class="text-[0.74rem] font-bold px-2.5 py-0.5 rounded-full"></span>
+          </div>
+          <h2 id="modal-name" class="text-[1.2rem] font-extrabold leading-snug"></h2>
+        </div>
+        <button type="button" onclick="closeDetailModal()" class="min-w-[44px] min-h-[44px] rounded-xl hover:bg-white/20 text-white text-[1.1rem] font-bold" aria-label="閉じる">✕</button>
+      </div>
+      <div id="modal-body" class="p-5 overflow-y-auto nice-scroll space-y-5 text-[0.86rem]"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       モーダル：運営・データについて（オレンジロケッツ）
+  ========================================================== -->
+  <div id="info-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/65 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+    <div class="modal-enter bg-white rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden">
+      <div class="bg-[#0B3944] text-white px-5 py-4 flex items-center justify-between border-b-4 border-[#EA580C]">
+        <div class="flex items-center gap-2.5">
+          <svg class="w-7 h-7" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M16 3.5C16 3.5 22.8 9 22.8 17.5C22.8 21 21.2 23.5 21.2 23.5H10.8C10.8 23.5 9.2 21 9.2 17.5C9.2 9 16 3.5 16 3.5Z" fill="#FFFFFF"/>
+            <path d="M16 3.5C16 3.5 19.7 6.7 21.4 10.8H10.6C12.3 6.7 16 3.5 16 3.5Z" fill="#F97316"/>
+            <path d="M13.5 23.5L16 28.8L18.5 23.5H13.5Z" fill="#FB923C"/>
+          </svg>
+          <h3 class="text-[1.1rem] font-extrabold">オレンジロケッツについて</h3>
+        </div>
+        <button type="button" onclick="closeInfoModal()" class="min-w-[44px] min-h-[44px] rounded-xl hover:bg-white/20 text-[1.1rem]">✕</button>
+      </div>
+      <div class="p-5 space-y-4 text-[0.86rem] text-slate-800 leading-relaxed">
+        <div class="bg-[#FFF7ED] border-2 border-[#FDBA74] rounded-xl p-4">
+          <p class="font-extrabold text-[#9A3412] text-[1rem]">運営：オレンジロケッツ（Orange Rockets）</p>
+          <p class="mt-1">「オレンジロケッツ」が運営する、つくば市内の透析患者さまと医療機関をつなぐデモ用プロトタイプです。</p>
+        </div>
+        <p class="bg-slate-50 border-2 border-slate-200 rounded-xl p-3.5 text-[0.82rem]">
+          掲載されている10施設・空き枠・受け入れ条件はすべて架空のサンプルデータです。変更内容はこのブラウザの <code>localStorage</code>（<code>orangerockets_tsukuba_v1</code>）にのみ保存され、外部送信されません。
+        </p>
+        <div id="reset-confirm-box" class="hidden bg-rose-50 border-2 border-rose-300 rounded-xl p-3.5 text-rose-900 space-y-2">
+          <p class="font-bold">すべてのデモデータを初期状態に戻しますか？</p>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="document.getElementById('reset-confirm-box').classList.add('hidden')" class="min-h-[42px] px-4 rounded-xl border-2 border-slate-300 bg-white text-slate-800 font-bold">やめる</button>
+            <button type="button" onclick="confirmResetDemoData()" class="min-h-[42px] px-4 rounded-xl bg-rose-600 text-white font-bold">初期化する</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap justify-between gap-2 pt-1">
+          <button type="button" onclick="document.getElementById('reset-confirm-box').classList.remove('hidden')" class="min-h-[44px] px-4 rounded-xl border-2 border-rose-300 text-rose-700 hover:bg-rose-50 font-bold">データを初期化</button>
+          <button type="button" onclick="closeInfoModal()" class="min-h-[44px] px-6 rounded-xl bg-[#0F4C5C] text-white font-bold">閉じる</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast-container" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 pointer-events-none" aria-live="polite"></div>
+
+  <script>
+    // =========================================================================
+    // 定数・マスターデータ（localStorage: orangerockets_tsukuba_v1）
+    // =========================================================================
+    const STORAGE_KEY = 'orangerockets_tsukuba_v1';
+    const DAYS = ['月', '火', '水', '木', '金', '土', '日'];
+    const COOLS = ['午前', '午後', '夜間', 'オーバーナイト'];
+    const SYMBOLS = ['◯', '△', '×', 'ー'];
+
+    const STATUS_COLORS = {
+      '◯': { bg: '#16A34A', label: '空きあり', cls: 'bg-emerald-100 text-emerald-950 border-emerald-400' },
+      '△': { bg: '#D97706', label: '要相談',   cls: 'bg-amber-100 text-amber-950 border-amber-400' },
+      '×': { bg: '#64748B', label: '満床・休止', cls: 'bg-slate-200 text-slate-800 border-slate-400' },
+      'ー': { bg: '#94A3B8', label: '枠なし',   cls: 'bg-slate-50 text-slate-500 border-slate-300' }
+    };
+
+    const ALL_TAGS = [
+      '夜間透析', 'オーバーナイト', '臨時・旅行OK', '出張OK', '日曜透析',
+      '送迎あり', '車椅子・ストレッチャー', '食事提供', '感染症対応', '新規・転院可'
+    ];
+
+    const TAG_MICRO = {
+      '夜間透析': '夜', 'オーバーナイト': '泊', '臨時・旅行OK': '旅',
+      '出張OK': '出', '日曜透析': '日', '送迎あり': '送',
+      '車椅子・ストレッチャー': '車', '食事提供': '食', '感染症対応': '感'
+    };
+
+    function mkMatrix(am, pm, night, on) {
+      const m = {};
+      DAYS.forEach((d, i) => {
+        m[d] = { '午前': am[i], '午後': pm[i], '夜間': night[i], 'オーバーナイト': on[i] };
+      });
+      return m;
+    }
+
+    const DEFAULT_FACILITIES = [
+      {
+        id: 't1', name: 'つくば中央腎・透析クリニック', shortName: 'つくば中央',
+        area: 'TXつくば駅周辺', station: 'TXつくば駅', accessText: 'TXつくば駅 徒歩4分',
+        addressNote: 'つくば市吾妻（デモ用）', phoneNote: '029-000-0001', parkingNote: '提携駐車場18台（無料）',
+        mapX: 602, mapY: 402, updatedAt: '2026/12/25 18:30',
+        tags: ['オーバーナイト', '夜間透析', '臨時・旅行OK', '出張OK', '食事提供', '車椅子・ストレッチャー', '新規・転院可'],
+        bedsTotal: 40,
+        coolHours: { '午前': '8:30〜13:00', '午後': '13:30〜18:00', '夜間': '17:30〜22:30', 'オーバーナイト': '22:00〜翌6:30' },
+        introText: 'つくば駅至近の基幹モデルクリニック。お仕事帰りの夜間・オーバーナイトや出張時の臨時透析に柔軟に対応しています。',
+        acceptance: {
+          travelOk: 'ok', businessTripOk: 'ok', newTransferOk: 'ok',
+          infectious: { hbv: false, hcv: true, feverIsolation: false, note: 'C型肝炎の専用ゾーンあり。' },
+          wheelchair: 'ok', stretcher: 'consult',
+          shuttle: 'no', shuttleNote: '駅徒歩4分のため送迎なし',
+          meal: 'ok', mealNote: '夜間・オーバーナイト軽食あり（予約制）',
+          deadline: '臨時・出張は希望日の5日前まで',
+          referral: '必須（事前相談のみなし可）',
+          requiredDocs: ['紹介状', '直近透析記録(3回分)', '感染症検査結果', 'お薬手帳', '受療証・保険証'],
+          notes: '夜間専用入口あり。提携駐車場18台（無料）。'
+        },
+        matrix: mkMatrix(['◯','◯','△','◯','◯','△','ー'],['◯','△','◯','◯','△','×','ー'],['◯','△','◯','×','◯','×','ー'],['◯','△','◯','△','◯','ー','ー'])
+      },
+      {
+        id: 't2', name: '天久保メディカル透析センター', shortName: '天久保',
+        area: 'TXつくば駅周辺', station: 'TXつくば駅', accessText: 'TXつくば駅 車5分',
+        addressNote: 'つくば市天久保（デモ用）', phoneNote: '029-000-0002', parkingNote: '駐車場30台完備',
+        mapX: 678, mapY: 294, updatedAt: '2026/12/25 16:45',
+        tags: ['夜間透析', '出張OK', '感染症対応', '車椅子・ストレッチャー', '新規・転院可'],
+        bedsTotal: 48,
+        coolHours: { '午前': '8:30〜13:00', '午後': '13:30〜18:00', '夜間': '17:30〜22:00', 'オーバーナイト': 'ー' },
+        introText: '筑波大学エリア近接。B型・C型肝炎の隔離エリアと発熱時個室を備えた安心の医療安全体制。',
+        acceptance: {
+          travelOk: 'consult', businessTripOk: 'ok', newTransferOk: 'ok',
+          infectious: { hbv: true, hcv: true, feverIsolation: true, note: 'B型・C型・発熱隔離の専用個室あり。' },
+          wheelchair: 'ok', stretcher: 'ok',
+          shuttle: 'no', shuttleNote: 'バス停徒歩2分／駐車場30台',
+          meal: 'consult', mealNote: '希望者は事前相談',
+          deadline: '出張は7日前まで',
+          referral: '必須',
+          requiredDocs: ['紹介状', '直近透析記録', '感染症検査結果', '受療証・保険証'],
+          notes: '大型車椅子対応トイレ・駐車場30台完備。'
+        },
+        matrix: mkMatrix(['△','◯','△','◯','△','×','ー'],['◯','△','◯','△','◯','×','ー'],['△','◯','△','◯','△','×','ー'],['ー','ー','ー','ー','ー','ー','ー'])
+      },
+      {
+        id: 't3', name: '研究学園さくら透析クリニック', shortName: '研究学園',
+        area: 'TX研究学園駅周辺', station: 'TX研究学園駅', accessText: 'TX研究学園駅 徒歩3分',
+        addressNote: 'つくば市研究学園（デモ用）', phoneNote: '029-000-0003', parkingNote: '駅前提携駐車場15台',
+        mapX: 468, mapY: 412, updatedAt: '2026/12/25 17:50',
+        tags: ['夜間透析', '日曜透析', '車椅子・ストレッチャー', '送迎あり', '新規・転院可', '臨時・旅行OK'],
+        bedsTotal: 42,
+        coolHours: { '午前': '8:30〜13:00', '午後': '13:30〜18:00', '夜間': '17:30〜22:00', 'オーバーナイト': 'ー' },
+        introText: '駅前バリアフリー設計で日曜午前枠も充実。ストレッチャー対応の送迎車両で通院をサポートします。',
+        acceptance: {
+          travelOk: 'ok', businessTripOk: 'ok', newTransferOk: 'ok',
+          infectious: { hbv: false, hcv: true, feverIsolation: false, note: 'C型対応可。' },
+          wheelchair: 'ok', stretcher: 'ok',
+          shuttle: 'ok', shuttleNote: '半径5km圏内・車椅子リフト車あり',
+          meal: 'consult', mealNote: '午前枠のみ事前申込制あり',
+          deadline: '臨時・旅行は7日前まで',
+          referral: '必須（初回相談なし可）',
+          requiredDocs: ['紹介状', '直近透析記録', 'お薬手帳', '受療証・保険証'],
+          notes: '駅前ロータリーからフラット進入可能。'
+        },
+        matrix: mkMatrix(['◯','◯','◯','△','◯','◯','◯'],['△','◯','△','◯','◯','△','×'],['◯','△','◯','△','◯','×','ー'],['ー','ー','ー','ー','ー','ー','ー'])
+      },
+      {
+        id: 't4', name: '学園の森みらい腎クリニック', shortName: '学園の森',
+        area: 'TX研究学園駅周辺', station: 'TX研究学園駅', accessText: 'TX研究学園駅 車6分',
+        addressNote: 'つくば市学園の森（デモ用）', phoneNote: '029-000-0004', parkingNote: '平面駐車場26台',
+        mapX: 356, mapY: 364, updatedAt: '2026/12/25 14:15',
+        tags: ['臨時・旅行OK', '食事提供', '車椅子・ストレッチャー', '新規・転院可'],
+        bedsTotal: 32,
+        coolHours: { '午前': '8:30〜13:00', '午後': '13:30〜18:00', '夜間': 'ー', 'オーバーナイト': 'ー' },
+        introText: '個室・半個室を多く備えた静かな療養環境。管理栄養士監修の温かい透析食が好評です。',
+        acceptance: {
+          travelOk: 'ok', businessTripOk: 'consult', newTransferOk: 'ok',
+          infectious: { hbv: false, hcv: false, feverIsolation: false, note: '感染症隔離設備なし。' },
+          wheelchair: 'ok', stretcher: 'no',
+          shuttle: 'no', shuttleNote: '送迎なし（駐車場26台）',
+          meal: 'ok', mealNote: '管理栄養士監修の透析食（予約制）',
+          deadline: '臨時・旅行は5日前まで',
+          referral: '必須',
+          requiredDocs: ['紹介状', '直近透析記録', '受療証・保険証'],
+          notes: '全ベッドWi-Fi・個別TV完備。'
+        },
+        matrix: mkMatrix(['◯','◯','◯','◯','△','◯','ー'],['◯','△','◯','△','◯','×','ー'],['ー','ー','ー','ー','ー','ー','ー'],['ー','ー','ー','ー','ー','ー','ー'])
+      },
+      {
+        id: 't5', name: '万博記念公園あおぞらクリニック', shortName: '万博記念',
+        area: 'TX万博記念公園駅周辺', station: 'TX万博記念公園駅', accessText: 'TX万博記念公園駅 徒歩5分',
+        addressNote: 'つくば市島名（デモ用）', phoneNote: '029-000-0005', parkingNote: '平面駐車場20台',
+        mapX: 290, mapY: 492, updatedAt: '2026/12/24 17:20',
+        tags: ['送迎あり', '車椅子・ストレッチャー', '感染症対応', '日曜透析', '新規・転院可'],
+        bedsTotal: 30,
+        coolHours: { '午前': '8:30〜13:00', '午後': '13:30〜18:00', '夜間': 'ー', 'オーバーナイト': 'ー' },
+        introText: 'ストレッチャー対応と送迎、さらに日曜午前枠と感染症対策を両立したファミリー向けクリニック。',
+        acceptance: {
+          travelOk: 'consult', businessTripOk: 'no', newTransferOk: 'ok',
+          infectious: { hbv: false, hcv: true, feverIsolation: true, note: '発熱隔離ブース2床・C型対応。' },
+          wheelchair: 'ok', stretcher: 'ok',
+          shuttle: 'ok', shuttleNote: '万博記念公園・みどりの周辺送迎',
+          meal: 'no', mealNote: '食事提供なし（持ち込み可）',
+          deadline: '臨時・日曜は7日前まで要相談',
+          referral: '必須',
+          requiredDocs: ['紹介状', '直近透析記録', '感染症検査結果'],
+          notes: '平面駐車場20台完備。'
+        },
+        matrix: mkMatrix(['◯','◯','△','◯','◯','△','◯'],['△','◯','△','◯','◯','×','×'],['ー','ー','ー','ー','ー','ー','ー'],['ー','ー','ー','ー','ー','ー','ー'])
+      },
+      {
+        id: 't6', name: 'みどりのウェルネス透析医院', shortName: 'みどりの',
+        area: 'TXみどりの駅周辺', station: 'TXみどりの駅', accessText: 'TXみどりの駅 徒歩4分',
+        addressNote: 'つくば市みどりの（デモ用）', phoneNote: '029-000-0006', parkingNote: '駐車場22台完備',
+        mapX: 162, mapY: 582, updatedAt: '2026/12/25 11:40',
+        tags: ['夜間透析', '出張OK', '臨時・旅行OK', '新規・転院可'],
+        bedsTotal: 28,
+        coolHours: { '午前': '8:30〜13:00', '午後': '13:30〜18:00', '夜間': '17:30〜22:00', 'オーバーナイト': 'ー' },
+        introText: 'みどりの駅徒歩4分。出張・転院・夜間透析をバランスよく受け入れています。',
+        acceptance: {
+          travelOk: 'ok', businessTripOk: 'ok', newTransferOk: 'ok',
+          infectious: { hbv: false, hcv: true, feverIsolation: false, note: 'C型対応可。' },
+          wheelchair: 'ok', stretcher: 'no',
+          shuttle: 'no', shuttleNote: '駅徒歩4分のため送迎なし',
+          meal: 'no', mealNote: '軽食持ち込み可',
+          deadline: '臨時・出張は3日前まで可',
+          referral: '事前相談のみなし可',
+          requiredDocs: ['紹介状', '直近透析記録', 'お薬手帳'],
+          notes: '駐車場22台完備。'
+        },
+        matrix: mkMatrix(['◯','△','◯','◯','△','◯','ー'],['◯','◯','△','×','◯','△','ー'],['△','×','◯','×','△','ー','ー'],['ー','ー','ー','ー','ー','ー','ー'])
+      },
+      {
+        id: 't7', name: '二の宮・谷田部リバーサイド透析', shortName: '二の宮谷田部',
+        area: '谷田部・二の宮エリア', station: 'TXつくば駅', accessText: 'TXつくば駅 車9分',
+        addressNote: 'つくば市二の宮（デモ用）', phoneNote: '029-000-0007', parkingNote: '無料駐車場26台',
+        mapX: 525, mapY: 596, updatedAt: '2026/12/25 10:10',
+        tags: ['送迎あり', '日曜透析', '車椅子・ストレッチャー', '食事提供'],
+        bedsTotal: 34,
+        coolHours: { '午前': '8:30〜13:00', '午後': '13:30〜18:00', '夜間': 'ー', 'オーバーナイト': 'ー' },
+        introText: '洞峰公園近くの地域密着バリアフリー施設。温かい食事提供と送迎で高齢の方にも安心です。',
+        acceptance: {
+          travelOk: 'consult', businessTripOk: 'no', newTransferOk: 'consult',
+          infectious: { hbv: false, hcv: true, feverIsolation: false, note: 'C型のみ相談可。' },
+          wheelchair: 'ok', stretcher: 'consult',
+          shuttle: 'ok', shuttleNote: '谷田部・二の宮・洞峰周辺を巡回送迎',
+          meal: 'ok', mealNote: '温かい透析食あり',
+          deadline: '空き待ち相談中心',
+          referral: '必須',
+          requiredDocs: ['紹介状', '直近透析記録', '受療証・保険証'],
+          notes: '無料駐車場26台。'
+        },
+        matrix: mkMatrix(['×','×','×','×','×','×','△'],['×','×','×','×','×','×','ー'],['ー','ー','ー','ー','ー','ー','ー'],['ー','ー','ー','ー','ー','ー','ー'])
+      },
+      {
+        id: 't8', name: '大穂・筑穂ホープ腎クリニック', shortName: '大穂筑穂',
+        area: '大穂・筑穂エリア', station: 'TX研究学園駅', accessText: 'TX研究学園駅 車11分',
+        addressNote: 'つくば市筑穂（デモ用）', phoneNote: '029-000-0008', parkingNote: '駐車場22台完備',
+        mapX: 346, mapY: 256, updatedAt: '2026/12/23 15:30',
+        tags: ['感染症対応', '車椅子・ストレッチャー'],
+        bedsTotal: 26,
+        coolHours: { '午前': '8:30〜13:00', '午後': '13:30〜18:00', '夜間': 'ー', 'オーバーナイト': 'ー' },
+        introText: '発熱時の隔離対応・B型/C型肝炎対応を備えた北部エリアの地域医療拠点。',
+        acceptance: {
+          travelOk: 'no', businessTripOk: 'no', newTransferOk: 'consult',
+          infectious: { hbv: true, hcv: true, feverIsolation: true, note: '発熱隔離・B/C型専用ユニット完備。' },
+          wheelchair: 'ok', stretcher: 'ok',
+          shuttle: 'no', shuttleNote: '送迎なし（駐車場22台）',
+          meal: 'no', mealNote: '食事提供なし',
+          deadline: '要事前お問い合わせ',
+          referral: '必須',
+          requiredDocs: ['紹介状', '直近透析記録', '感染症検査結果'],
+          notes: '救急車・民間救急の横付け可能。'
+        },
+        matrix: mkMatrix(['△','△','△','×','△','×','ー'],['△','×','△','×','△','×','ー'],['ー','ー','ー','ー','ー','ー','ー'],['ー','ー','ー','ー','ー','ー','ー'])
+      },
+      {
+        id: 't9', name: '筑波山ろく北条観光透析クリニック', shortName: '北条観光',
+        area: '筑波・北条エリア', station: 'TXつくば駅', accessText: 'つくば市北条（車推奨）',
+        addressNote: 'つくば市北条（デモ用）', phoneNote: '029-000-0009', parkingNote: '無料駐車場40台',
+        mapX: 528, mapY: 204, updatedAt: '2026/12/22 14:40',
+        tags: ['臨時・旅行OK', '食事提供', '送迎あり', '車椅子・ストレッチャー', '新規・転院可'],
+        bedsTotal: 22,
+        coolHours: { '午前': '8:30〜13:00', '午後': '13:30〜18:00', '夜間': 'ー', 'オーバーナイト': 'ー' },
+        introText: '筑波山観光・帰省時の臨時透析に特化。広い駐車場と減塩透析食が自慢です。',
+        acceptance: {
+          travelOk: 'ok', businessTripOk: 'consult', newTransferOk: 'ok',
+          infectious: { hbv: false, hcv: true, feverIsolation: false, note: 'C型対応可。' },
+          wheelchair: 'ok', stretcher: 'no',
+          shuttle: 'ok', shuttleNote: '周辺旅館・筑波山入口エリア送迎相談可',
+          meal: 'ok', mealNote: '減塩透析食（予約制）',
+          deadline: '観光・臨時透析は7日前まで',
+          referral: '事前相談は紹介状なし可',
+          requiredDocs: ['紹介状', '直近透析記録', '受療証・保険証'],
+          notes: '無料駐車場40台完備。'
+        },
+        matrix: mkMatrix(['◯','◯','◯','◯','◯','△','ー'],['◯','△','◯','◯','△','×','ー'],['ー','ー','ー','ー','ー','ー','ー'],['ー','ー','ー','ー','ー','ー','ー'])
+      },
+      {
+        id: 't10', name: '茎崎・高見原ケア透析センター', shortName: '茎崎高見原',
+        area: '茎崎・高見原エリア', station: 'TXみどりの駅', accessText: 'TXみどりの駅 車12分',
+        addressNote: 'つくば市高見原（デモ用）', phoneNote: '029-000-0010', parkingNote: '平面駐車場20台',
+        mapX: 735, mapY: 618, updatedAt: '2026/12/25 13:20',
+        tags: ['夜間透析', '送迎あり', '車椅子・ストレッチャー', '出張OK', '新規・転院可'],
+        bedsTotal: 32,
+        coolHours: { '午前': '8:30〜13:00', '午後': '13:30〜18:00', '夜間': '17:30〜22:00', 'オーバーナイト': 'ー' },
+        introText: 'つくば市南東部の夜間透析と無料送迎を担うケア重視型センター。',
+        acceptance: {
+          travelOk: 'consult', businessTripOk: 'ok', newTransferOk: 'ok',
+          infectious: { hbv: false, hcv: true, feverIsolation: false, note: 'C型対応可。' },
+          wheelchair: 'ok', stretcher: 'consult',
+          shuttle: 'ok', shuttleNote: '茎崎・高見原・牛久方面の無料送迎',
+          meal: 'consult', mealNote: '夜間軽食のみ事前申込可',
+          deadline: '希望日の5日前まで',
+          referral: '事前相談は紹介状なし可',
+          requiredDocs: ['紹介状', '直近透析記録', 'お薬手帳'],
+          notes: '平面駐車場20台。'
+        },
+        matrix: mkMatrix(['△','◯','△','◯','△','△','ー'],['◯','△','◯','◯','△','×','ー'],['◯','△','◯','△','◯','ー','ー'],['ー','ー','ー','ー','ー','ー','ー'])
+      }
+    ];
+
+    const DEFAULT_CHECKLIST = [
+      { id: 'ck1', cat: '毎回基本', text: '健康保険証・特定疾病療養受療証', checked: true },
+      { id: 'ck2', cat: '毎回基本', text: 'お薬手帳・抗凝固薬の情報', checked: false },
+      { id: 'ck3', cat: '毎回基本', text: 'タオル・着替え・止血ベルト', checked: false },
+      { id: 'ck4', cat: '臨時・旅行・出張', text: '診療情報提供書（紹介状）', checked: false },
+      { id: 'ck5', cat: '臨時・旅行・出張', text: '直近の透析記録（3回分目安）', checked: false },
+      { id: 'ck6', cat: '臨時・旅行・出張', text: '感染症検査結果（B型 / C型）', checked: false },
+      { id: 'ck7', cat: '夜間・オーバーナイト', text: 'パジャマ・アイマスク・イヤホン等', checked: false },
+      { id: 'ck8', cat: '夜間・オーバーナイト', text: '夜間入口・駐車場の事前確認', checked: false }
+    ];
+
+    const DEFAULT_INQUIRIES = [
+      {
+        id: 'inq-1', facilityId: 't3', facilityName: '研究学園さくら透析クリニック',
+        userName: 'つくば太郎（仮名）', contact: 'demo-user@example.com', type: '転院',
+        preferredDate: '2026-12-29', cool: '午前',
+        message: '車椅子対応送迎のルートを確認したいです。', status: '確認中',
+        replyMemo: '研究学園駅北側エリアの送迎ルートを確認中です。', createdAt: '2026/12/25 10:30'
+      }
+    ];
+
+    // =========================================================================
+    // 状態管理
+    // =========================================================================
+    let state = {
+      facilities: [], favorites: ['t1', 't3'], compareIds: ['t1', 't2', 't3'],
+      checklist: [], inquiries: [], listingRequests: [],
+      selectedFacilityId: 't1', hoveredFacilityId: null,
+      selectedCool: 'all', selectedTags: [],
+      rightSubtab: 'list', // 'list' | 'detail'
+      rightPaneVisible: true,
+      legendCollapsed: false,
+      mapOptions: { showLabels: true, showBadges: true, onlyMatched: false },
+      mapTransform: { x: 0, y: 0, scale: 1 },
+      fontSize: 'lg' // 'lg'(18px) | 'xl'(21px) | '2xl'(24px)
+    };
+
+    function clone(o) { return JSON.parse(JSON.stringify(o)); }
+    function esc(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    }
+    function nowStr() {
+      const d = new Date(), p = n => String(n).padStart(2,'0');
+      return `${d.getFullYear()}/${p(d.getMonth()+1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+    function todayCompact() {
+      const d = new Date(), p = n => String(n).padStart(2,'0');
+      return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`;
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          state.facilities = Array.isArray(p.facilities) && p.facilities.length ? p.facilities : clone(DEFAULT_FACILITIES);
+          state.favorites = Array.isArray(p.favorites) ? p.favorites : ['t1','t3'];
+          state.compareIds = Array.isArray(p.compareIds) ? p.compareIds : ['t1','t2','t3'];
+          state.checklist = Array.isArray(p.checklist) ? p.checklist : clone(DEFAULT_CHECKLIST);
+          state.inquiries = Array.isArray(p.inquiries) ? p.inquiries : clone(DEFAULT_INQUIRIES);
+          state.listingRequests = Array.isArray(p.listingRequests) ? p.listingRequests : [];
+          state.fontSize = ['lg','xl','2xl'].includes(p.fontSize) ? p.fontSize : 'lg';
+        } else {
+          state.facilities = clone(DEFAULT_FACILITIES);
+          state.checklist = clone(DEFAULT_CHECKLIST);
+          state.inquiries = clone(DEFAULT_INQUIRIES);
+        }
+      } catch (e) {
+        state.facilities = clone(DEFAULT_FACILITIES);
+        state.checklist = clone(DEFAULT_CHECKLIST);
+        state.inquiries = clone(DEFAULT_INQUIRIES);
+      }
+      if (!state.facilities.some(f => f.id === state.selectedFacilityId)) {
+        state.selectedFacilityId = state.facilities[0]?.id || null;
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          facilities: state.facilities, favorites: state.favorites, compareIds: state.compareIds,
+          checklist: state.checklist, inquiries: state.inquiries, listingRequests: state.listingRequests,
+          fontSize: state.fontSize
+        }));
+      } catch (e) { console.warn(e); }
+    }
+
+    function showToast(msg, tone = 'teal') {
+      const box = document.getElementById('toast-container');
+      const bg = tone === 'orange' ? 'bg-[#C2410C]' : tone === 'amber' ? 'bg-amber-700' : tone === 'slate' ? 'bg-slate-800' : 'bg-[#0F4C5C]';
+      const el = document.createElement('div');
+      el.className = `toast-enter pointer-events-auto px-5 py-2.5 rounded-2xl shadow-xl text-[0.84rem] font-bold text-white flex items-center gap-2 ${bg}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; setTimeout(() => el.remove(), 260); }, 2500);
+    }
+
+    function setFontSize(sz) {
+      state.fontSize = sz;
+      document.documentElement.classList.remove('font-lg', 'font-xl', 'font-2xl');
+      document.documentElement.classList.add(`font-${sz}`);
+      ['lg','xl','2xl'].forEach(k => {
+        const b = document.getElementById(`font-btn-${k}`);
+        if (!b) return;
+        b.className = k === sz
+          ? 'min-h-[36px] px-2 rounded-lg transition bg-[#0F4C5C] text-white'
+          : 'min-h-[36px] px-2 rounded-lg transition text-slate-700 hover:bg-slate-200';
+      });
+      syncHeaderHeight();
+      saveState();
+    }
+
+    function syncHeaderHeight() {
+      const h = document.getElementById('app-header')?.offsetHeight || 64;
+      document.documentElement.style.setProperty('--header-height', `${h}px`);
+    }
+
+    function updateNavBadges() {
+      document.getElementById('badge-compare-nav').textContent = state.compareIds.length;
+      document.getElementById('badge-inq-nav').textContent = state.inquiries.length;
+    }
+
+    function statusForCool(f, cool) {
+      let open = 0, consult = 0, full = 0;
+      const cools = cool && cool !== 'all' ? [cool] : COOLS;
+      DAYS.forEach(d => cools.forEach(c => {
+        const v = f.matrix?.[d]?.[c] || 'ー';
+        if (v === '◯') open++;
+        else if (v === '△') consult++;
+        else if (v === '×') full++;
+      }));
+      const sym = open > 0 ? '◯' : consult > 0 ? '△' : full > 0 ? '×' : 'ー';
+      return { sym, open, consult, full, meta: STATUS_COLORS[sym] };
+    }
+
+    function condLabel(v) {
+      if (v === 'ok') return `<span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-950 border border-emerald-400 font-bold text-[0.75rem]">可</span>`;
+      if (v === 'consult') return `<span class="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-950 border border-amber-400 font-bold text-[0.75rem]">要相談</span>`;
+      return `<span class="px-2 py-0.5 rounded-lg bg-slate-200 text-slate-700 border border-slate-300 font-bold text-[0.75rem]">不可</span>`;
+    }
+
+    // メインタブ切替
+    function switchTab(name) {
+      document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`view-${name}`).classList.remove('hidden');
+      document.body.classList.toggle('map-mode', name === 'map');
+
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.remove('bg-[#0F4C5C]', 'text-white', 'border-b-4', 'border-[#EA580C]');
+        b.classList.add('text-slate-700', 'hover:bg-slate-100');
+      });
+      const act = document.getElementById(`tab-btn-${name}`);
+      if (act) {
+        act.classList.add('bg-[#0F4C5C]', 'text-white', 'border-b-4', 'border-[#EA580C]');
+        act.classList.remove('text-slate-700', 'hover:bg-slate-100');
+      }
+
+      if (name === 'map') { syncHeaderHeight(); applyFilters(); }
+      if (name === 'compare') renderCompareView();
+      if (name === 'prep') renderPrepView();
+      if (name === 'admin') renderAdminView();
+    }
+
+    // 右パネル開閉（PC）
+    function toggleRightPane() {
+      state.rightPaneVisible = !state.rightPaneVisible;
+      const pane = document.getElementById('right-items-pane');
+      const btn = document.getElementById('btn-toggle-right-pane');
+      pane.classList.toggle('lg:hidden', !state.rightPaneVisible);
+      btn.className = state.rightPaneVisible
+        ? 'hidden lg:inline-flex items-center min-h-[40px] px-2.5 rounded-xl border-2 border-[#0F4C5C] bg-[#0F4C5C] text-white hover:bg-[#0D9488] text-[0.75rem] font-bold transition'
+        : 'hidden lg:inline-flex items-center min-h-[40px] px-2.5 rounded-xl border-2 border-slate-300 bg-white text-slate-800 hover:bg-slate-100 text-[0.75rem] font-bold transition';
+    }
+
+    // モバイル用 地図/項目 切替
+    function setMobilePane(mode) {
+      const mapEl = document.getElementById('left-map-pane');
+      const itemsEl = document.getElementById('right-items-pane');
+      const bMap = document.getElementById('mobile-pane-btn-map');
+      const bItems = document.getElementById('mobile-pane-btn-items');
+      if (mode === 'map') {
+        mapEl.classList.remove('hidden'); itemsEl.classList.add('hidden', 'lg:flex');
+        bMap.className = 'flex-1 min-h-[44px] rounded-xl text-[0.85rem] font-bold bg-[#0F4C5C] text-white transition';
+        bItems.className = 'flex-1 min-h-[44px] rounded-xl text-[0.85rem] font-bold bg-slate-100 text-slate-800 border-2 border-slate-300 transition';
+      } else {
+        mapEl.classList.add('hidden', 'lg:block'); itemsEl.classList.remove('hidden');
+        bItems.className = 'flex-1 min-h-[44px] rounded-xl text-[0.85rem] font-bold bg-[#0F4C5C] text-white transition';
+        bMap.className = 'flex-1 min-h-[44px] rounded-xl text-[0.85rem] font-bold bg-slate-100 text-slate-800 border-2 border-slate-300 transition';
+      }
+    }
+
+    // 右パネルサブタブ切替（条件・一覧 / 選択中の条件）
+    function switchRightSubtab(tab) {
+      state.rightSubtab = tab;
+      const isList = tab === 'list';
+      document.getElementById('right-panel-list').classList.toggle('hidden', !isList);
+      document.getElementById('right-panel-detail').classList.toggle('hidden', isList);
+      document.getElementById('right-subtab-list').className = isList
+        ? 'min-h-[44px] px-2 rounded-xl text-[0.84rem] font-extrabold transition bg-[#0F4C5C] text-white shadow-xs'
+        : 'min-h-[44px] px-2 rounded-xl text-[0.84rem] font-extrabold transition bg-white text-slate-800 border-2 border-slate-300 hover:bg-[#FFF7ED]';
+      document.getElementById('right-subtab-detail').className = !isList
+        ? 'min-h-[44px] px-2 rounded-xl text-[0.84rem] font-extrabold transition bg-[#EA580C] text-white shadow-xs truncate'
+        : 'min-h-[44px] px-2 rounded-xl text-[0.84rem] font-extrabold transition bg-white text-slate-800 border-2 border-slate-300 hover:bg-[#FFF7ED] truncate';
+      if (!isList) renderRightDetailPanel();
+    }
+
+    // フィルターUI生成
+    function renderCoolPills() {
+      const items = [['all','指定なし'], ['午前','午前'], ['午後','午後'], ['夜間','夜間'], ['オーバーナイト','泊ON']];
+      document.getElementById('cool-selector-pills').innerHTML = items.map(([val, label]) => {
+        const active = state.selectedCool === val;
+        return `<button type="button" onclick="selectCool('${val}')"
+          class="min-h-[38px] px-3 rounded-xl text-[0.76rem] font-bold border-2 transition ${
+            active ? 'bg-[#0F4C5C] text-white border-[#0F4C5C]' : 'bg-white text-slate-800 border-slate-300 hover:bg-teal-50'
+          }">${label}</button>`;
+      }).join('');
+    }
+    function selectCool(val) { state.selectedCool = val; renderCoolPills(); applyFilters(); }
+
+    function renderTagChips() {
+      document.getElementById('tag-filter-chips').innerHTML = ALL_TAGS.map(tag => {
+        const active = state.selectedTags.includes(tag);
+        return `<button type="button" onclick="toggleTagFilter('${tag}')"
+          class="min-h-[36px] px-2.5 rounded-full text-[0.74rem] font-bold border-2 transition ${
+            active ? 'bg-[#EA580C] text-white border-[#EA580C]' : 'bg-white text-slate-800 border-slate-300 hover:bg-[#FFF7ED] hover:border-[#FDBA74]'
+          }">${active ? '✓ ' : ''}${esc(tag)}</button>`;
+      }).join('');
+    }
+    function toggleTagFilter(tag) {
+      if (state.selectedTags.includes(tag)) state.selectedTags = state.selectedTags.filter(t => t !== tag);
+      else state.selectedTags.push(tag);
+      renderTagChips(); applyFilters();
+    }
+
+    function quickStationFilter(area) {
+      document.getElementById('filter-area').value = area;
+      document.querySelectorAll('.st-chip').forEach(btn => {
+        const act = btn.getAttribute('data-st') === area;
+        btn.className = act
+          ? 'st-chip min-h-[38px] px-3 rounded-xl border-2 text-[0.75rem] font-bold transition shadow-xs bg-[#0F4C5C] text-white border-[#0F4C5C]'
+          : 'st-chip min-h-[38px] px-3 rounded-xl border-2 text-[0.75rem] font-bold transition shadow-xs bg-white/95 text-slate-800 border-slate-300 hover:bg-[#FFF7ED]';
+      });
+      if (area === 'all') resetMapView();
+      else {
+        const coords = {
+          'TXみどりの駅周辺': [148, 615],
+          'TX万博記念公園駅周辺': [292, 528],
+          'TX研究学園駅周辺': [460, 445],
+          'TXつくば駅周辺': [608, 378]
+        }[area];
+        if (coords) {
+          state.mapTransform.scale = 1.45;
+          state.mapTransform.x = 500 - coords[0] * 1.45;
+          state.mapTransform.y = 420 - coords[1] * 1.45;
+          applyMapTransform();
+        }
+      }
+      applyFilters();
+    }
+
+    function resetAllFilters() {
+      document.getElementById('filter-keyword').value = '';
+      document.getElementById('filter-area').value = 'all';
+      document.getElementById('filter-only-open').checked = false;
+      state.selectedCool = 'all';
+      state.selectedTags = [];
+      renderCoolPills(); renderTagChips();
+      quickStationFilter('all');
+      showToast('絞り込み条件をクリアしました', 'slate');
+    }
+
+    function getFilteredFacilities() {
+      const kw = document.getElementById('filter-keyword').value.trim().toLowerCase();
+      const area = document.getElementById('filter-area').value;
+      const onlyOpen = document.getElementById('filter-only-open').checked;
+      const sort = document.getElementById('filter-sort').value;
+
+      const list = state.facilities.filter(f => {
+        if (kw) {
+          const hay = `${f.name} ${f.area} ${f.station} ${f.addressNote} ${f.tags.join(' ')} ${f.acceptance.notes}`.toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        if (area !== 'all' && f.area !== area) return false;
+        if (state.selectedCool !== 'all') {
+          if (!DAYS.some(d => f.matrix?.[d]?.[state.selectedCool] && f.matrix[d][state.selectedCool] !== 'ー')) return false;
+        }
+        if (onlyOpen && statusForCool(f, state.selectedCool).open === 0) return false;
+        for (const t of state.selectedTags) {
+          if (!f.tags.includes(t)) return false;
+        }
+        return true;
+      });
+
+      list.sort((a, b) => {
+        if (sort === 'updated') return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+        if (sort === 'name') return a.name.localeCompare(b.name, 'ja');
+        return (statusForCool(b, state.selectedCool).open * 2 + statusForCool(b, state.selectedCool).consult)
+             - (statusForCool(a, state.selectedCool).open * 2 + statusForCool(a, state.selectedCool).consult);
+      });
+      return list;
+    }
+
+    function applyFilters() {
+      const matched = getFilteredFacilities();
+      document.getElementById('map-status-count').textContent = matched.length;
+      document.getElementById('map-total-count').textContent = state.facilities.length;
+      document.getElementById('right-match-count').textContent = matched.length;
+
+      const hasFilter = document.getElementById('filter-keyword').value.trim() !== ''
+        || document.getElementById('filter-area').value !== 'all'
+        || document.getElementById('filter-only-open').checked
+        || state.selectedCool !== 'all'
+        || state.selectedTags.length > 0;
+      document.getElementById('btn-clear-filters').classList.toggle('hidden', !hasFilter);
+
+      renderMapPins(matched);
+      renderRightList(matched);
+      if (state.rightSubtab === 'detail') renderRightDetailPanel();
+    }
+
+    // SVGマップ操作
+    function applyMapTransform() {
+      const g = document.getElementById('map-viewport-group');
+      const { x, y, scale } = state.mapTransform;
+      g.setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${scale.toFixed(3)})`);
+      const inv = Math.max(0.58, Math.min(1.2, 1 / Math.pow(scale, 0.65)));
+      document.querySelectorAll('.pin-scale-inner').forEach(el => el.setAttribute('transform', `scale(${inv.toFixed(3)})`));
+    }
+    function zoomByFactor(factor, clientX = null, clientY = null) {
+      const wrap = document.getElementById('map-canvas-wrap');
+      const rect = wrap.getBoundingClientRect();
+      const svgX = clientX !== null ? ((clientX - rect.left) / rect.width) * 1000 : 500;
+      const svgY = clientY !== null ? ((clientY - rect.top) / rect.height) * 840 : 420;
+      const oldScale = state.mapTransform.scale;
+      const newScale = Math.min(2.8, Math.max(0.8, oldScale * factor));
+      const ratio = newScale / oldScale;
+      state.mapTransform.x = svgX - (svgX - state.mapTransform.x) * ratio;
+      state.mapTransform.y = svgY - (svgY - state.mapTransform.y) * ratio;
+      state.mapTransform.scale = newScale;
+      applyMapTransform();
+    }
+    function resetMapView() { state.mapTransform = { x: 0, y: 0, scale: 1 }; applyMapTransform(); }
+    function jumpToStation(areaName, sx, sy) {
+      quickStationFilter(areaName);
+      state.mapTransform.scale = 1.45;
+      state.mapTransform.x = 500 - sx * 1.45;
+      state.mapTransform.y = 420 - sy * 1.45;
+      applyMapTransform();
+      showToast(`${areaName}に拡大しました`, 'teal');
+    }
+
+    function setupMapInteractions() {
+      const wrap = document.getElementById('map-canvas-wrap');
+      let dragging = false, startX = 0, startY = 0, origX = 0, origY = 0;
+      wrap.addEventListener('pointerdown', e => {
+        if (e.target.closest('.hospital-pin') || e.target.closest('.tx-station-node')) return;
+        dragging = true; wrap.classList.add('is-dragging');
+        startX = e.clientX; startY = e.clientY;
+        origX = state.mapTransform.x; origY = state.mapTransform.y;
+        wrap.setPointerCapture?.(e.pointerId);
+      });
+      wrap.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        const rect = wrap.getBoundingClientRect();
+        state.mapTransform.x = origX + (e.clientX - startX) * (1000 / rect.width);
+        state.mapTransform.y = origY + (e.clientY - startY) * (840 / rect.height);
+        applyMapTransform();
+      });
+      const endDrag = () => { dragging = false; wrap.classList.remove('is-dragging'); };
+      wrap.addEventListener('pointerup', endDrag);
+      wrap.addEventListener('pointercancel', endDrag);
+      wrap.addEventListener('wheel', e => { e.preventDefault(); zoomByFactor(e.deltaY < 0 ? 1.14 : 0.88, e.clientX, e.clientY); }, { passive: false });
+    }
+
+    function toggleMapOption(opt) {
+      state.mapOptions[opt] = !state.mapOptions[opt];
+      const mapIds = { showLabels: 'opt-labels', showBadges: 'opt-badges', onlyMatched: 'opt-matched' };
+      const btn = document.getElementById(mapIds[opt]);
+      btn.className = state.mapOptions[opt]
+        ? 'min-h-[40px] px-2.5 rounded-xl transition bg-[#0F4C5C] text-white'
+        : 'min-h-[40px] px-2.5 rounded-xl transition bg-white hover:bg-slate-100 text-slate-800 border border-slate-300';
+      renderMapPins();
+    }
+
+    function toggleLegendCollapse() {
+      state.legendCollapsed = !state.legendCollapsed;
+      document.getElementById('legend-body').classList.toggle('hidden', state.legendCollapsed);
+      document.getElementById('legend-collapse-btn').textContent = state.legendCollapsed ? '開く' : '閉じる';
+    }
+
+    // 病院ピン描画
+    function renderMapPins(matchedList = null) {
+      const layer = document.getElementById('map-pins-layer');
+      const matchedIds = new Set((matchedList || getFilteredFacilities()).map(f => f.id));
+      const { showLabels, showBadges, onlyMatched } = state.mapOptions;
+      const inv = Math.max(0.58, Math.min(1.2, 1 / Math.pow(state.mapTransform.scale, 0.65)));
+
+      const ordered = [...state.facilities].sort((a, b) => {
+        const sc = f => (f.id === state.selectedFacilityId ? 2 : f.id === state.hoveredFacilityId ? 1 : 0);
+        return sc(a) - sc(b);
+      });
+
+      layer.innerHTML = ordered.map(f => {
+        const isMatch = matchedIds.has(f.id);
+        if (onlyMatched && !isMatch) return '';
+        const st = statusForCool(f, state.selectedCool);
+        const isSel = f.id === state.selectedFacilityId;
+        const isHov = f.id === state.hoveredFacilityId;
+        const microTags = f.tags.map(t => TAG_MICRO[t]).filter(Boolean).slice(0, 3);
+
+        return `
+          <g class="hospital-pin ${!isMatch ? 'is-dimmed' : ''}" transform="translate(${f.mapX},${f.mapY})"
+            onclick="onPinClick('${f.id}')"
+            onmouseenter="showPinTooltip(event,'${f.id}')"
+            onmousemove="movePinTooltip(event)"
+            onmouseleave="hidePinTooltip()">
+            <g class="pin-scale-inner" transform="scale(${inv.toFixed(3)})">
+              ${isSel ? `<circle cx="0" cy="-24" r="26" fill="none" stroke="#EA580C" stroke-width="4" class="pin-pulse"/>` : ''}
+              ${isSel || isHov ? `<circle cx="0" cy="-24" r="25" fill="#EA580C" opacity="0.22"/>` : ''}
+              <path d="M0,0 C-22,-20 -23,-48 0,-48 C23,-48 22,-20 0,0 Z"
+                fill="${st.meta.bg}" stroke="${isSel || isHov ? '#EA580C' : '#FFFFFF'}" stroke-width="${isSel || isHov ? 4 : 2.8}" filter="url(#pinShadow)" />
+              <rect x="-3.4" y="-36" width="6.8" height="17" rx="1.4" fill="#FFFFFF" />
+              <rect x="-8.5" y="-30.9" width="17" height="6.8" rx="1.4" fill="#FFFFFF" />
+              ${showBadges && microTags.length ? `
+                <g transform="translate(15,-45)">
+                  ${microTags.map((mt, idx) => `
+                    <g transform="translate(${idx * 18}, 0)">
+                      <circle cx="0" cy="0" r="9.5" fill="${isSel ? '#EA580C' : '#0B3944'}" stroke="#FFFFFF" stroke-width="1.8" />
+                      <text x="0" y="4.2" text-anchor="middle" font-size="11.5" font-weight="800" fill="#FFFFFF">${mt}</text>
+                    </g>
+                  `).join('')}
+                </g>
+              ` : ''}
+              ${showLabels ? `
+                <text x="0" y="18" text-anchor="middle" font-size="14" font-weight="800" fill="${isSel ? '#9A3412' : '#0F172A'}" class="svg-label-halo">${esc(f.shortName)}</text>
+              ` : ''}
+            </g>
+          </g>
+        `;
+      }).join('');
+    }
+
+    function showPinTooltip(e, id) {
+      state.hoveredFacilityId = id;
+      const f = state.facilities.find(x => x.id === id); if (!f) return;
+      const st = statusForCool(f, state.selectedCool);
+      const tip = document.getElementById('map-hover-tooltip');
+      tip.innerHTML = `
+        <div class="font-extrabold text-[0.84rem]">${esc(f.name)}</div>
+        <div class="flex items-center gap-2 mt-1">
+          <span class="px-2 py-0.5 rounded font-bold text-[0.72rem]" style="background:${st.meta.bg}">${st.sym} ${st.meta.label}</span>
+          <span class="text-teal-200 text-[0.74rem]">${esc(f.accessText)}</span>
+        </div>
+      `;
+      tip.classList.remove('hidden'); movePinTooltip(e);
+    }
+    function movePinTooltip(e) {
+      const tip = document.getElementById('map-hover-tooltip');
+      tip.style.left = `${Math.min(window.innerWidth - 290, e.clientX + 14)}px`;
+      tip.style.top = `${Math.max(70, e.clientY - 14)}px`;
+    }
+    function hidePinTooltip() { state.hoveredFacilityId = null; document.getElementById('map-hover-tooltip').classList.add('hidden'); }
+
+    // 双方向連動
+    function onPinClick(id) {
+      state.selectedFacilityId = id;
+      if (!state.rightPaneVisible) toggleRightPane();
+      renderMapPins();
+      renderRightList();
+      switchRightSubtab('detail');
+    }
+
+    function focusFacilityFromList(id, openDetailTab = false) {
+      state.selectedFacilityId = id;
+      const f = state.facilities.find(x => x.id === id);
+      if (f) {
+        state.mapTransform.x = 500 - f.mapX * state.mapTransform.scale;
+        state.mapTransform.y = 420 - f.mapY * state.mapTransform.scale;
+        applyMapTransform();
+      }
+      renderMapPins();
+      renderRightList();
+      if (openDetailTab) switchRightSubtab('detail');
+    }
+
+    // 右ペイン：施設一覧描画
+    function renderRightList(matchedList = null) {
+      const list = matchedList || getFilteredFacilities();
+      const box = document.getElementById('right-facility-list');
+      if (!list.length) {
+        box.innerHTML = `<div class="text-center text-[0.84rem] text-slate-600 py-8 font-semibold">条件に該当する施設がありません。</div>`;
+        return;
+      }
+      box.innerHTML = list.map(f => {
+        const st = statusForCool(f, state.selectedCool);
+        const isSel = f.id === state.selectedFacilityId;
+        const isFav = state.favorites.includes(f.id);
+        const isComp = state.compareIds.includes(f.id);
+        return `
+          <div onmouseenter="state.hoveredFacilityId='${f.id}';renderMapPins();" onmouseleave="state.hoveredFacilityId=null;renderMapPins();"
+            onclick="focusFacilityFromList('${f.id}', true)"
+            class="cursor-pointer rounded-2xl p-3 border-2 transition space-y-2 ${isSel ? 'bg-[#FFF7ED] border-[#EA580C] shadow-sm' : 'bg-white border-slate-200 hover:border-teal-500'}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <span class="text-[0.72rem] font-bold text-[#0F4C5C]">${esc(f.area)}</span>
+                <h3 class="font-extrabold text-slate-900 text-[0.94rem] leading-snug">${esc(f.name)}</h3>
+              </div>
+              <span class="shrink-0 text-[0.76rem] font-extrabold text-white px-2.5 py-0.5 rounded-full" style="background:${st.meta.bg}">${st.sym}</span>
+            </div>
+            <p class="text-[0.78rem] text-slate-700 font-medium">${esc(f.accessText)} ｜ ${esc(f.parkingNote)}</p>
+            <div class="flex flex-wrap gap-1">
+              ${f.tags.slice(0,4).map(t => `<span class="text-[0.7rem] px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 border border-slate-300 font-bold">${esc(t)}</span>`).join('')}
+            </div>
+            <div class="grid grid-cols-4 gap-1 text-center text-[0.7rem] font-bold">
+              ${COOLS.map(c => {
+                const cs = statusForCool(f, c);
+                return `<div class="rounded-lg border py-0.5 ${STATUS_COLORS[cs.sym].cls}">${c === 'オーバーナイト' ? '泊ON' : c} ${cs.sym}</div>`;
+              }).join('')}
+            </div>
+            <div class="flex items-center gap-1.5 pt-0.5" onclick="event.stopPropagation()">
+              <button type="button" onclick="toggleFavorite('${f.id}')" class="min-h-[38px] px-2.5 rounded-xl border-2 text-[0.74rem] font-bold ${isFav ? 'bg-rose-50 border-rose-300 text-rose-700' : 'bg-white border-slate-300 text-slate-800'}">${isFav ? '♥ 登録済' : '♡'}</button>
+              <button type="button" onclick="toggleCompare('${f.id}')" class="min-h-[38px] px-2.5 rounded-xl border-2 text-[0.74rem] font-bold ${isComp ? 'bg-[#FFF7ED] border-[#FDBA74] text-[#9A3412]' : 'bg-white border-slate-300 text-slate-800'}">${isComp ? '✓ 比較中' : '＋比較'}</button>
+              <button type="button" onclick="focusFacilityFromList('${f.id}', true)" class="ml-auto min-h-[38px] px-3 rounded-xl bg-[#0F4C5C] text-white text-[0.74rem] font-bold">条件を見る</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderMiniMatrix(f) {
+      return `
+        <table class="w-full text-center border-collapse text-[0.72rem]">
+          <thead><tr class="text-slate-700"><th class="w-12 text-left"></th>${DAYS.map(d => `<th class="py-0.5 font-extrabold">${d}</th>`).join('')}</tr></thead>
+          <tbody>
+            ${COOLS.map(c => `
+              <tr class="border-t border-slate-200">
+                <td class="text-left font-bold text-slate-800 pr-1 whitespace-nowrap">${c === 'オーバーナイト' ? '泊ON' : c}</td>
+                ${DAYS.map(d => {
+                  const v = f.matrix?.[d]?.[c] || 'ー';
+                  return `<td class="py-0.5 px-0.5"><span class="inline-flex w-full min-w-[22px] h-6 items-center justify-center rounded border font-extrabold ${STATUS_COLORS[v].cls}">${v}</span></td>`;
+                }).join('')}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    // 右ペイン：選択中の条件（全構造化受け入れ条件）
+    function renderRightDetailPanel() {
+      const f = state.facilities.find(x => x.id === state.selectedFacilityId);
+      const box = document.getElementById('right-panel-detail');
+      if (!f) {
+        box.innerHTML = `<p class="text-center text-slate-600 py-8 font-bold">左の地図上の病院ピンを選択してください。</p>`;
+        return;
+      }
+      const st = statusForCool(f, state.selectedCool);
+      const a = f.acceptance, isFav = state.favorites.includes(f.id), isComp = state.compareIds.includes(f.id);
+
+      box.innerHTML = `
+        <button type="button" onclick="switchRightSubtab('list')" class="inline-flex items-center gap-1 text-[0.78rem] font-extrabold text-[#0F4C5C] hover:underline">
+          ← 施設一覧に戻る
+        </button>
+
+        <div class="bg-[#F0FDFA] border-2 border-teal-200 rounded-2xl p-3 space-y-1">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[0.74rem] font-extrabold text-white px-2.5 py-0.5 rounded-full" style="background:${st.meta.bg}">${st.sym} ${st.meta.label}</span>
+            <span class="text-[0.72rem] text-slate-600 font-semibold ml-auto">更新：${esc(f.updatedAt)}</span>
+          </div>
+          <h3 class="text-[1.05rem] font-extrabold text-slate-900 leading-snug">${esc(f.name)}</h3>
+          <p class="text-[0.78rem] text-slate-700">${esc(f.addressNote)} ｜ ${esc(f.phoneNote)}</p>
+          <p class="text-[0.78rem] text-slate-700">${esc(f.accessText)} ｜ ${esc(f.parkingNote)}</p>
+        </div>
+
+        <div class="bg-white rounded-xl border-2 border-slate-200 p-2 overflow-x-auto nice-scroll">${renderMiniMatrix(f)}</div>
+
+        <div class="space-y-1.5 text-[0.8rem]">
+          <p class="font-extrabold text-[#0F4C5C] border-b border-slate-300 pb-0.5">透析の受け入れ条件</p>
+          <div class="grid grid-cols-2 gap-1.5">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 flex items-center justify-between"><span>臨時・旅行</span>${condLabel(a.travelOk)}</div>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 flex items-center justify-between"><span>出張透析</span>${condLabel(a.businessTripOk)}</div>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 flex items-center justify-between"><span>新規・転院</span>${condLabel(a.newTransferOk)}</div>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 flex items-center justify-between"><span>車椅子</span>${condLabel(a.wheelchair)}</div>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 flex items-center justify-between"><span>送迎</span>${condLabel(a.shuttle)}</div>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 flex items-center justify-between"><span>食事提供</span>${condLabel(a.meal)}</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1 text-[0.78rem] text-slate-800">
+            <p><strong>感染症：</strong>B型 ${a.infectious.hbv?'可':'不可'} ／ C型 ${a.infectious.hcv?'可':'不可'} ／ 発熱隔離 ${a.infectious.feverIsolation?'可':'不可'}</p>
+            <p><strong>予約締切：</strong>${esc(a.deadline)}</p>
+            <p><strong>紹介状：</strong>${esc(a.referral)}</p>
+            <p><strong>必要書類：</strong>${esc(a.requiredDocs.join('、'))}</p>
+            <p><strong>備考：</strong>${esc(a.notes)}</p>
+          </div>
+        </div>
+
+        <div class="space-y-2 pt-1">
+          <button type="button" onclick="openDetailModal('${f.id}')" class="w-full min-h-[46px] rounded-xl bg-[#EA580C] hover:bg-[#C2410C] text-white text-[0.9rem] font-extrabold shadow-xs">
+            相談リクエストを送る
+          </button>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button type="button" onclick="openDetailModal('${f.id}')" class="min-h-[42px] rounded-xl border-2 border-slate-300 bg-white text-[0.74rem] font-bold">全詳細</button>
+            <button type="button" onclick="toggleFavorite('${f.id}')" class="min-h-[42px] rounded-xl border-2 text-[0.74rem] font-bold ${isFav ? 'bg-rose-50 border-rose-300 text-rose-700' : 'bg-white border-slate-300 text-slate-800'}">${isFav ? '♥ 登録済' : '♡ 保存'}</button>
+            <button type="button" onclick="toggleCompare('${f.id}')" class="min-h-[42px] rounded-xl border-2 text-[0.74rem] font-bold ${isComp ? 'bg-[#FFF7ED] border-[#FDBA74] text-[#9A3412]' : 'bg-white border-slate-300 text-slate-800'}">${isComp ? '✓ 比較中' : '＋比較'}</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function toggleFavorite(id) {
+      if (state.favorites.includes(id)) { state.favorites = state.favorites.filter(x => x !== id); showToast('お気に入りを解除しました', 'slate'); }
+      else { state.favorites.push(id); showToast('お気に入りに追加しました', 'teal'); }
+      saveState(); renderRightList();
+      if (state.rightSubtab === 'detail') renderRightDetailPanel();
+      if (!document.getElementById('view-compare').classList.contains('hidden')) renderCompareView();
+    }
+    function toggleCompare(id) {
+      if (state.compareIds.includes(id)) { state.compareIds = state.compareIds.filter(x => x !== id); showToast('比較リストから外しました', 'slate'); }
+      else {
+        if (state.compareIds.length >= 3) { showToast('比較できるのは最大3施設までです', 'amber'); return; }
+        state.compareIds.push(id); showToast('比較リストに追加しました', 'orange');
+      }
+      saveState(); updateNavBadges(); renderRightList();
+      if (state.rightSubtab === 'detail') renderRightDetailPanel();
+      if (!document.getElementById('view-compare').classList.contains('hidden')) renderCompareView();
+    }
+    function clearCompare() { state.compareIds = []; saveState(); updateNavBadges(); renderCompareView(); showToast('比較リストをクリアしました', 'slate'); }
+
+    // 詳細モーダル & 相談送信
+    function openDetailModal(id) {
+      const f = state.facilities.find(x => x.id === id); if (!f) return;
+      const st = statusForCool(f, 'all');
+      document.getElementById('modal-area').textContent = f.area;
+      const ms = document.getElementById('modal-status');
+      ms.textContent = `${st.sym} ${st.meta.label}`; ms.style.background = st.meta.bg;
+      document.getElementById('modal-name').textContent = f.name;
+      document.getElementById('modal-body').innerHTML = `
+        <p class="bg-slate-50 border-2 border-slate-200 rounded-xl p-4 font-medium">${esc(f.introText)}<br><span class="text-[0.8rem] text-slate-600">${esc(f.addressNote)} ｜ ${esc(f.phoneNote)} ｜ ${f.bedsTotal}床 ｜ ${esc(f.parkingNote)}</span></p>
+        <div class="border-2 border-slate-200 rounded-xl p-3 overflow-x-auto nice-scroll">${renderMiniMatrix(f)}</div>
+        <form onsubmit="submitInquiry(event, '${f.id}')" class="bg-[#FFF7ED] border-2 border-[#FDBA74] rounded-2xl p-4 space-y-3">
+          <h3 class="font-extrabold text-[#9A3412] text-[1rem]">相談・空き枠リクエスト送信（デモ）</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <input type="text" name="userName" required placeholder="お名前（仮名可）*" class="min-h-[44px] px-3 rounded-xl border-2 border-slate-300 bg-white" />
+            <input type="text" name="contact" required placeholder="ご連絡先（デモ用）*" class="min-h-[44px] px-3 rounded-xl border-2 border-slate-300 bg-white" />
+            <input type="date" name="preferredDate" value="2026-12-28" class="min-h-[44px] px-3 rounded-xl border-2 border-slate-300 bg-white" />
+            <select name="cool" class="min-h-[44px] px-3 rounded-xl border-2 border-slate-300 bg-white">${COOLS.map(c => `<option value="${c}">${c}</option>`).join('')}</select>
+          </div>
+          <textarea name="message" rows="2" placeholder="ご相談内容（任意）" class="w-full p-3 rounded-xl border-2 border-slate-300 bg-white"></textarea>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeDetailModal()" class="min-h-[44px] px-5 rounded-xl border-2 border-slate-300 bg-white font-bold">閉じる</button>
+            <button type="submit" class="min-h-[44px] px-6 rounded-xl bg-[#EA580C] text-white font-bold">送信する</button>
+          </div>
+        </form>
+      `;
+      const m = document.getElementById('detail-modal'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    function closeDetailModal() { const m = document.getElementById('detail-modal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function submitInquiry(e, fid) {
+      e.preventDefault(); const form = e.target, f = state.facilities.find(x => x.id === fid); if (!f) return;
+      state.inquiries.unshift({
+        id: 'inq-' + Date.now(), facilityId: f.id, facilityName: f.name,
+        userName: form.userName.value.trim(), contact: form.contact.value.trim(),
+        preferredDate: form.preferredDate.value, cool: form.cool.value, type: '相談',
+        message: form.message.value.trim(), status: '未対応', replyMemo: '', createdAt: nowStr()
+      });
+      saveState(); updateNavBadges(); closeDetailModal();
+      showToast('相談リクエストを送信しました', 'orange');
+    }
+
+    // タブ2：比較・お気に入り
+    function renderCompareView() {
+      const favs = state.favorites.map(id => state.facilities.find(f => f.id === id)).filter(Boolean);
+      document.getElementById('favorites-grid').innerHTML = !favs.length
+        ? `<p class="col-span-full text-[0.84rem] text-slate-600 text-center py-6 bg-slate-50 rounded-xl border-2 border-dashed border-slate-300">お気に入り施設はありません。</p>`
+        : favs.map(f => `
+          <div class="border-2 border-slate-200 rounded-xl p-4 bg-slate-50 flex flex-col justify-between gap-3">
+            <div><span class="text-[0.75rem] font-bold text-[#0F4C5C]">${esc(f.area)}</span><h3 class="font-extrabold text-[0.98rem]">${esc(f.name)}</h3><p class="text-[0.8rem] text-slate-700">${esc(f.accessText)}</p></div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="locateOnMap('${f.id}')" class="min-h-[42px] flex-1 rounded-xl bg-[#0F4C5C] text-white font-bold text-[0.8rem]">地図で見る</button>
+              <button onclick="toggleFavorite('${f.id}')" class="min-h-[42px] px-3 rounded-xl bg-rose-50 border-2 border-rose-200 text-rose-700 font-bold text-[0.8rem]">解除</button>
+            </div>
+          </div>
+        `).join('');
+
+      const comps = state.compareIds.map(id => state.facilities.find(f => f.id === id)).filter(Boolean);
+      const wrap = document.getElementById('compare-table-wrap');
+      if (!comps.length) { wrap.innerHTML = `<p class="text-[0.86rem] text-slate-600 text-center py-8">比較リストが空です。</p>`; return; }
+      const hi = document.getElementById('compare-diff-toggle').checked;
+      const rows = [
+        { k: 'エリア / アクセス', g: f => `${f.area} / ${f.accessText}` },
+        { k: '空き状況', g: f => { const s = statusForCool(f,'all'); return `${s.sym} (◯${s.open} / △${s.consult})`; } },
+        { k: '主な対応', g: f => f.tags.join('、') },
+        { k: '臨時 / 出張 / 転院', g: f => `${f.acceptance.travelOk} / ${f.acceptance.businessTripOk} / ${f.acceptance.newTransferOk}` },
+        { k: '予約締切目安', g: f => f.acceptance.deadline }
+      ];
+      wrap.innerHTML = `
+        <table class="w-full min-w-[680px] border-collapse text-[0.84rem]">
+          <thead><tr class="bg-slate-100"><th class="p-3 text-left border-2 border-slate-200 w-44">項目</th>${comps.map(f => `<th class="p-3 text-left border-2 border-slate-200 text-[#0F4C5C]">${esc(f.name)}</th>`).join('')}</tr></thead>
+          <tbody>${rows.map(r => {
+            const vals = comps.map(r.g), diff = new Set(vals).size > 1;
+            return `<tr style="${hi && diff ? 'background:#FEF9C3;' : 'background:#FFFFFF;'}"><td class="p-3 font-bold border-2 border-slate-200">${r.k}</td>${vals.map(v => `<td class="p-3 border-2 border-slate-200">${esc(v)}</td>`).join('')}</tr>`;
+          }).join('')}</tbody>
+        </table>
+      `;
+    }
+    function locateOnMap(id) {
+      const f = state.facilities.find(x => x.id === id); if (!f) return;
+      switchTab('map');
+      state.mapTransform.scale = 1.45; state.mapTransform.x = 500 - f.mapX * 1.45; state.mapTransform.y = 420 - f.mapY * 1.45;
+      applyMapTransform(); onPinClick(id);
+    }
+
+    // タブ3：持ち物・受診準備
+    function renderPrepView() {
+      const total = state.checklist.length, done = state.checklist.filter(i => i.checked).length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      document.getElementById('prep-progress-text').textContent = `${done} / ${total} 完了 (${pct}%)`;
+      document.getElementById('prep-progress-bar').style.width = `${pct}%`;
+
+      document.getElementById('checklist-categories').innerHTML = ['毎回基本', '臨時・旅行・出張', '夜間・オーバーナイト'].map(c => {
+        const items = state.checklist.filter(i => i.cat === c); if (!items.length) return '';
+        return `<div class="space-y-2"><h3 class="text-[0.9rem] font-extrabold text-[#0F4C5C] bg-teal-50 px-3 py-1.5 rounded-xl border border-teal-200">${c}</h3>${items.map(it => `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border-2 border-slate-200 bg-white">
+            <label class="flex items-center gap-3 flex-1 cursor-pointer text-[0.84rem]">
+              <input type="checkbox" ${it.checked ? 'checked' : ''} onchange="toggleCheck('${it.id}')" class="accent-[#0D9488] w-5 h-5 shrink-0" />
+              <span class="${it.checked ? 'line-through text-slate-400' : 'text-slate-900 font-medium'}">${esc(it.text)}</span>
+            </label>
+            <button onclick="deleteCheck('${it.id}')" class="min-h-[38px] px-2 text-slate-500 hover:text-rose-700 font-bold text-[0.78rem]">削除</button>
+          </div>`).join('')}</div>`;
+      }).join('');
+
+      document.getElementById('inquiry-history-list').innerHTML = !state.inquiries.length
+        ? `<p class="text-[0.84rem] text-slate-600 text-center py-6">相談履歴はありません。</p>`
+        : state.inquiries.map(i => `
+          <div class="border-2 border-slate-200 bg-slate-50 rounded-xl p-3.5 text-[0.82rem] space-y-1.5">
+            <div class="flex justify-between font-bold"><span class="text-[#9A3412]">${esc(i.status)}</span><span class="text-slate-600">${esc(i.createdAt)}</span></div>
+            <p class="font-extrabold">${esc(i.facilityName)}</p>
+            ${i.message ? `<p class="bg-white border border-slate-200 rounded-lg p-2">${esc(i.message)}</p>` : ''}
+            ${i.replyMemo ? `<p class="bg-teal-50 border border-teal-200 text-[#0F4C5C] rounded-lg p-2"><strong>返信：</strong>${esc(i.replyMemo)}</p>` : ''}
+          </div>`).join('');
+    }
+    function toggleCheck(id) { const it = state.checklist.find(i => i.id === id); if (it) { it.checked = !it.checked; saveState(); renderPrepView(); } }
+    function deleteCheck(id) { state.checklist = state.checklist.filter(i => i.id !== id); saveState(); renderPrepView(); }
+    function addChecklistItem(e) { e.preventDefault(); state.checklist.push({ id: 'ck-' + Date.now(), cat: document.getElementById('new-checklist-cat').value, text: document.getElementById('new-checklist-text').value.trim(), checked: false }); document.getElementById('new-checklist-text').value = ''; saveState(); renderPrepView(); }
+    function resetChecklist() { state.checklist = clone(DEFAULT_CHECKLIST); saveState(); renderPrepView(); }
+
+    // タブ4：医療機関管理
+    function populateAdminSelect() {
+      const sel = document.getElementById('admin-facility-select'), prev = sel.value;
+      sel.innerHTML = state.facilities.map(f => `<option value="${f.id}" class="text-slate-900">${esc(f.name)}</option>`).join('');
+      if (state.facilities.some(f => f.id === prev)) sel.value = prev;
+    }
+    function renderAdminView() {
+      const sel = document.getElementById('admin-facility-select'); if (!sel.value) populateAdminSelect();
+      const f = state.facilities.find(x => x.id === sel.value) || state.facilities[0]; if (!f) return;
+      const totalOpen = state.facilities.reduce((sum, x) => sum + statusForCool(x, 'all').open, 0);
+      const nightOnCount = state.facilities.filter(x => x.tags.includes('夜間透析') || x.tags.includes('オーバーナイト')).length;
+      const pending = state.inquiries.filter(i => i.status === '未対応' || i.status === '確認中').length;
+
+      document.getElementById('admin-kpi-grid').innerHTML = `
+        <div class="bg-white rounded-xl border-2 border-slate-200 p-3.5"><p class="text-[0.76rem] text-slate-600 font-bold">登録施設数</p><p class="text-[1.45rem] font-extrabold text-[#0F4C5C]">${state.facilities.length}</p></div>
+        <div class="bg-white rounded-xl border-2 border-slate-200 p-3.5"><p class="text-[0.76rem] text-slate-600 font-bold">空きあり枠数</p><p class="text-[1.45rem] font-extrabold text-emerald-700">${totalOpen}</p></div>
+        <div class="bg-white rounded-xl border-2 border-slate-200 p-3.5"><p class="text-[0.76rem] text-slate-600 font-bold">夜間・泊対応</p><p class="text-[1.45rem] font-extrabold text-teal-700">${nightOnCount}</p></div>
+        <div class="bg-white rounded-xl border-2 border-slate-200 p-3.5"><p class="text-[0.76rem] text-slate-600 font-bold">未対応相談</p><p class="text-[1.45rem] font-extrabold text-[#EA580C]">${pending}</p></div>
+      `;
+
+      document.getElementById('admin-matrix-editor').innerHTML = `
+        <table class="w-full min-w-[420px] text-center border-collapse text-[0.8rem]">
+          <thead><tr><th class="text-left p-1 w-20">クール</th>${DAYS.map(d => `<th class="p-1 font-extrabold">${d}</th>`).join('')}</tr></thead>
+          <tbody>${COOLS.map(c => `<tr class="border-t border-slate-200"><td class="text-left p-1 font-bold">${c === 'オーバーナイト' ? '泊ON' : c}</td>${DAYS.map(d => {
+            const v = f.matrix?.[d]?.[c] || 'ー';
+            return `<td class="p-1"><button type="button" onclick="cycleAdminCell('${f.id}','${d}','${c}')" class="w-full min-h-[42px] rounded-xl border-2 font-extrabold ${STATUS_COLORS[v].cls}">${v}</button></td>`;
+          }).join('')}</tr>`).join('')}</tbody>
+        </table>`;
+
+      const a = f.acceptance, opt3 = val => [['ok','可'],['consult','要相談'],['no','不可']].map(([k,l]) => `<option value="${k}" ${val===k?'selected':''}>${l}</option>`).join('');
+      document.getElementById('admin-acceptance-editor').innerHTML = `
+        <form onsubmit="saveAdminAcceptance(event,'${f.id}')" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-[0.8rem]">
+          <label><span class="font-bold">臨時・旅行</span><select name="travelOk" class="w-full min-h-[42px] p-1.5 rounded-xl border-2 border-slate-300 bg-white">${opt3(a.travelOk)}</select></label>
+          <label><span class="font-bold">出張透析</span><select name="businessTripOk" class="w-full min-h-[42px] p-1.5 rounded-xl border-2 border-slate-300 bg-white">${opt3(a.businessTripOk)}</select></label>
+          <label><span class="font-bold">新規・転院</span><select name="newTransferOk" class="w-full min-h-[42px] p-1.5 rounded-xl border-2 border-slate-300 bg-white">${opt3(a.newTransferOk)}</select></label>
+          <label><span class="font-bold">車椅子</span><select name="wheelchair" class="w-full min-h-[42px] p-1.5 rounded-xl border-2 border-slate-300 bg-white">${opt3(a.wheelchair)}</select></label>
+          <label><span class="font-bold">送迎</span><select name="shuttle" class="w-full min-h-[42px] p-1.5 rounded-xl border-2 border-slate-300 bg-white">${opt3(a.shuttle)}</select></label>
+          <label><span class="font-bold">食事提供</span><select name="meal" class="w-full min-h-[42px] p-1.5 rounded-xl border-2 border-slate-300 bg-white">${opt3(a.meal)}</select></label>
+          <div class="col-span-2 sm:col-span-3 flex justify-end"><button type="submit" class="min-h-[44px] px-5 rounded-xl bg-[#EA580C] text-white font-bold">保存する</button></div>
+        </form>`;
+
+      const showAll = document.getElementById('admin-all-inquiries').checked;
+      const inqs = showAll ? state.inquiries : state.inquiries.filter(i => i.facilityId === f.id);
+      document.getElementById('admin-inquiries-list').innerHTML = !inqs.length ? `<p class="text-[0.84rem] text-slate-600 text-center py-6">該当する相談はありません。</p>` : inqs.map(i => `
+        <div class="border-2 border-slate-200 bg-slate-50 rounded-xl p-3.5 text-[0.82rem] space-y-2">
+          <div class="flex justify-between"><strong>${esc(i.userName)}</strong><span>${esc(i.createdAt)}</span></div>
+          <div class="flex flex-wrap gap-2">
+            <select onchange="updateInqStatus('${i.id}', this.value)" class="min-h-[40px] px-2.5 rounded-xl border-2 border-slate-300 bg-white font-bold">${['未対応','確認中','受け入れ可','満床・見送り','完了'].map(s => `<option value="${s}" ${i.status===s?'selected':''}>${s}</option>`).join('')}</select>
+            <input type="text" id="memo-${i.id}" value="${esc(i.replyMemo || '')}" placeholder="返信メモ" class="flex-1 min-h-[40px] px-3 rounded-xl border-2 border-slate-300 bg-white" />
+            <button onclick="saveInqMemo('${i.id}')" class="min-h-[40px] px-4 bg-[#0F4C5C] text-white rounded-xl font-bold">保存</button>
+          </div>
+        </div>`).join('');
+      document.getElementById('listing-requests-log').innerHTML = state.listingRequests.map(r => `<p class="bg-[#FFF7ED] border border-[#FDBA74] text-[#9A3412] rounded-xl px-3 py-1.5">${esc(r.orgName)}（${esc(r.area)}）</p>`).join('');
+    }
+    function cycleAdminCell(fid, d, c) { const f = state.facilities.find(x => x.id === fid); if (!f) return; const cur = f.matrix[d][c] || 'ー'; f.matrix[d][c] = SYMBOLS[(SYMBOLS.indexOf(cur)+1)%SYMBOLS.length]; f.updatedAt = nowStr(); saveState(); renderAdminView(); showToast('空き枠を更新しました', 'teal'); }
+    function saveAdminAcceptance(e, fid) { e.preventDefault(); const f = state.facilities.find(x => x.id === fid); if (!f) return; const fm = e.target; ['travelOk','businessTripOk','newTransferOk','wheelchair','shuttle','meal'].forEach(k => f.acceptance[k] = fm[k].value); f.updatedAt = nowStr(); saveState(); renderAdminView(); showToast('受け入れ条件を保存しました', 'orange'); }
+    function updateInqStatus(id, st) { const i = state.inquiries.find(x => x.id === id); if (!i) return; i.status = st; saveState(); renderAdminView(); }
+    function saveInqMemo(id) { const i = state.inquiries.find(x => x.id === id); const el = document.getElementById(`memo-${id}`); if (!i || !el) return; i.replyMemo = el.value.trim(); saveState(); showToast('返信メモを保存しました', 'teal'); }
+    function submitListingRequest(e) { e.preventDefault(); const fm = e.target; state.listingRequests.unshift({ orgName: fm.orgName.value.trim(), area: fm.area.value.trim(), contact: fm.contact.value.trim(), createdAt: nowStr() }); fm.reset(); saveState(); renderAdminView(); showToast('オレンジロケッツ運営事務局へ送信しました', 'orange'); }
+
+    // CSV（UTF-8 BOM）
+    function csvEsc(v) { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s; }
+    function dlBlob(content, name) { const b = new Blob([content], { type: 'text/csv;charset=utf-8;' }); const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(u); }
+    function exportAllCSV() {
+      const cols = []; DAYS.forEach(d => COOLS.forEach(c => cols.push(`${d}_${c}`)));
+      const head = ['id','name','area','travelOk','businessTripOk','newTransferOk','wheelchair','shuttle','meal','updatedAt',...cols];
+      const rows = state.facilities.map(f => { const a = f.acceptance; const v = [f.id,f.name,f.area,a.travelOk,a.businessTripOk,a.newTransferOk,a.wheelchair,a.shuttle,a.meal,f.updatedAt]; DAYS.forEach(d => COOLS.forEach(c => v.push(f.matrix?.[d]?.[c] || 'ー'))); return v.map(csvEsc).join(','); });
+      dlBlob('\uFEFF' + [head.join(','), ...rows].join('\n'), `orangerockets_tsukuba_${todayCompact()}.csv`);
+      showToast('CSVを出力しました', 'teal');
+    }
+    function downloadTemplateCSV() {
+      const cols = []; DAYS.forEach(d => COOLS.forEach(c => cols.push(`${d}_${c}`)));
+      const head = ['id','name','area','travelOk','businessTripOk','newTransferOk','wheelchair','shuttle','meal','updatedAt',...cols];
+      const s = ['t1','つくば中央腎・透析クリニック','TXつくば駅周辺','ok','ok','ok','ok','no','ok','2026/12/25 19:00']; DAYS.forEach(d => COOLS.forEach(c => s.push(c === '夜間' && d !== '日' ? '◯' : 'ー')));
+      dlBlob('\uFEFF' + [head.join(','), s.map(csvEsc).join(',')].join('\n'), 'orangerockets_tsukuba_template.csv');
+      showToast('テンプレートCSVをDLしました', 'orange');
+    }
+    function importCSV(e) {
+      const file = e.target.files?.[0]; if (!file) return;
+      const rep = document.getElementById('csv-import-report'), r = new FileReader();
+      r.onload = ev => {
+        try {
+          const text = String(ev.target.result || '').replace(/^\uFEFF/, '');
+          const lines = text.split(/\r?\n/).filter(l => l.trim());
+          const head = lines[0].split(',').map(h => h.replace(/^"|"$/g,'').trim());
+          let count = 0;
+          lines.slice(1).forEach(line => {
+            const cells = line.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map(c => c.replace(/,$/,'').replace(/^"|"$/g,'').replace(/""/g,'"'));
+            const f = state.facilities.find(x => x.id === cells[head.indexOf('id')]); if (!f) return;
+            DAYS.forEach(d => COOLS.forEach(c => { const idx = head.indexOf(`${d}_${c}`); if (idx >= 0 && SYMBOLS.includes(cells[idx])) f.matrix[d][c] = cells[idx]; }));
+            f.updatedAt = nowStr(); count++;
+          });
+          saveState(); renderAdminView();
+          rep.className = 'rounded-xl border-2 p-3 text-[0.8rem] bg-emerald-50 border-emerald-400 text-emerald-950 font-bold';
+          rep.textContent = `✓ ${count}施設を更新しました。`;
+        } catch (err) {
+          rep.className = 'rounded-xl border-2 p-3 text-[0.8rem] bg-rose-50 border-rose-400 text-rose-950 font-bold';
+          rep.textContent = `エラー：${err.message}`;
+        }
+        e.target.value = '';
+      };
+      r.readAsText(file, 'utf-8');
+    }
+
+    function openInfoModal() { document.getElementById('reset-confirm-box').classList.add('hidden'); const m = document.getElementById('info-modal'); m.classList.remove('hidden'); m.classList.add('flex'); }
+    function closeInfoModal() { const m = document.getElementById('info-modal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function confirmResetDemoData() { localStorage.removeItem(STORAGE_KEY); loadState(); setFontSize(state.fontSize); populateAdminSelect(); updateNavBadges(); applyFilters(); closeInfoModal(); showToast('初期化しました', 'slate'); }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      setFontSize(state.fontSize);
+      renderCoolPills();
+      renderTagChips();
+      populateAdminSelect();
+      updateNavBadges();
+      setupMapInteractions();
+      switchTab('map');
+      window.addEventListener('resize', syncHeaderHeight);
+      document.getElementById('detail-modal').addEventListener('click', e => { if (e.target.id === 'detail-modal') closeDetailModal(); });
+      document.getElementById('info-modal').addEventListener('click', e => { if (e.target.id === 'info-modal') closeInfoModal(); });
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { closeDetailModal(); closeInfoModal(); }
+      });
+    });
+  </script>
+</body>
+</html>
