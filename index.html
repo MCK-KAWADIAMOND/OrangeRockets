@@ -607,7 +607,6 @@
                 <option value="こだわらない">どちらでもよい</option>
                 <option value="軽食提供あり">軽食を出してほしい</option>
                 <option value="持ち込み可">持ち込みたい</option>
-                <option value="不要（透析後に食べる）">不要（終わったあとに食べる）</option>
               </select>
             </label>
           </div>
@@ -3196,16 +3195,9 @@
             ? 'px-2.5 py-0.5 rounded-full text-[0.66rem] font-black bg-[#0D9488] text-white'
             : 'px-2.5 py-0.5 rounded-full text-[0.66rem] font-black bg-white border border-slate-300 text-slate-700';
       }
+      $('pp-meal-detail-wrap')?.classList.toggle('hidden', val === '不可でも可');
       const mealSel = $('pp-meal');
-      if (mealSel) {
-        if (val === '不可でも可') {
-          mealSel.value = '不要（透析後に食べる）';
-          mealSel.disabled = true;
-        } else {
-          mealSel.disabled = false;
-          if (val === '可' && mealSel.value === '不要（透析後に食べる）') mealSel.value = 'こだわらない';
-        }
-      }
+      if (mealSel && !mealSel.value) mealSel.value = 'こだわらない';
     };
 
     const setProfileMealOk = (val) => {
@@ -3786,8 +3778,7 @@
     const syncConsultMealOk = () => {
       const okSel = $('cf-meal-ok'), mSel = $('cf-meal');
       if (!okSel || !mSel) return;
-      if (okSel.value === '不可でも可') { mSel.value = '不要（透析後に食べる）'; mSel.disabled = true; }
-      else { mSel.disabled = false; if (okSel.value === '可' && mSel.value === '不要（透析後に食べる）') mSel.value = 'こだわらない'; }
+      mSel.closest('label').classList.toggle('hidden', okSel.value === '不可でも可');
     };
     const renderModalConsultTab = (f) => {
       const p = ui.formProfile;
@@ -3818,7 +3809,6 @@
               <option value="こだわらない" ${p.meal === 'こだわらない' ? 'selected' : ''}>どちらでもよい</option>
               <option value="軽食提供あり" ${p.meal === '軽食提供あり' ? 'selected' : ''}>軽食を出してほしい</option>
               <option value="持ち込み可" ${p.meal === '持ち込み可' ? 'selected' : ''}>持ち込みたい</option>
-              <option value="不要（透析後に食べる）" ${p.meal === '不要（透析後に食べる）' ? 'selected' : ''}>不要（終了後に食べる）</option>
             </select></label>
           </div>
           <textarea id="cf-note" rows="2" autocomplete="off" oninput="checkConsultPII()" placeholder="ひとことメモ（ご本名や電話番号は書かないでください）" class="w-full p-2.5 rounded-xl border-2 border-slate-300"></textarea>
